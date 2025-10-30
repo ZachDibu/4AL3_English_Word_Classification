@@ -1,6 +1,9 @@
 # --- Imports ---
 import pandas as pd
 import os
+import numpy as np
+from textstat import textstat #https://pypi.org/project/textstat/
+
 
 # --- Load the dataset ---
 def load_dataset():
@@ -52,19 +55,42 @@ def preprocess_dataset(df):
     # lowercase normalization 
     df["word"] = df["word"].str.lower()
 
+    # drop empty sampes
+    df = df.dropna(subset=["word", "count"])
+
+    #keep alphabetic word
+    df = df[df["word"].str.isalpha()]
+
     print("Preprocessing complete. Sample:")
     print(df.head(5))
     return df
 
+# --- Add Features ---
+def feature_engineering(df):
+    """
+    Add features to existing dataset
+    """
+    print("\n--- Adding Features ---")
+
+    df["length"] = df["word"].apply(len)                            #Length of word
+    df["syllables"] = df["word"].apply(textstat.syllable_count)     #Number of Syllables in word
+    df["log_freq"] = np.log(df["count"]+1)                          #logarithm of word count since they vary by orders of magnitude
+
+    print("Feature Enginnering complete. Sample:")
+    print(df.head(5))
+    return df
 
 # --- Main Execution ---
 def main():
     df = load_dataset()
     inspect_dataset(df)
     df = preprocess_dataset(df)
+    df = feature_engineering(df)
+
+
 
     # model training or analysis code will go here later
-    print("\nNext steps: Add your model training or evaluation here!")
+    
 
 
 if __name__ == "__main__":
