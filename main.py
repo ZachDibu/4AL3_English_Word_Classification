@@ -1,13 +1,79 @@
-# --- Imports ---
-import pandas as pd
-import os
+# --- Imports and Setup ---
+import sys
+if not sys.version.startswith("3.12"):
+    raise RuntimeError("This notebook requires Python 3.12")
+
+#pip install numpy pandas matplotlib seaborn scikit-learn torch psutil textstat morphemes spacy
+
+# Hardware and user spercifications
+
+import platform
+import psutil
+import getpass
+
+# --- Setup: Imports ---
+import os, seaborn, sklearn, random
 import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# PyTorch imports
+import torch
+import torch.nn as nn
+import torch.optim as optim
+
+# Scikit-learn imports
+from sklearn.preprocessing import MinMaxScaler, StandardScaler
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, recall_score, precision_score
+from sklearn.utils import shuffle
+
+# Feature Engineering
 from textstat import textstat #https://pypi.org/project/textstat/
 from morphemes import Morphemes #https://pypi.org/project/morphemes/
 import nltk
 from nltk.corpus import cmudict
 import spacy
 from functools import lru_cache
+
+def print_system_info():
+    print("="*60)
+    print("SYSTEM INFORMATION")
+    print("="*60)
+
+    # OS and hardware
+    print(f"Operating System : {platform.system()} {platform.release()}")
+    print(f"Processor        : {platform.processor()}")
+    print(f"CPU Cores        : {psutil.cpu_count(logical=True)}")
+    print(f"RAM              : {round(psutil.virtual_memory().total / (1024**3), 2)} GB")
+
+    # User
+    print(f"PC Username      : {getpass.getuser()}")
+
+    # Python and environment
+    print(f"Python Version   : {platform.python_version()}")
+    print(f"Working Dir      : {os.getcwd()}")
+
+    # GPU (if PyTorch is installed)
+    if torch.cuda.is_available():
+        print(f"GPU Device       : {torch.cuda.get_device_name(0)}")
+        print(f"CUDA Version     : {torch.version.cuda}")
+    else:
+        print("GPU Device       : None (CPU mode)")
+
+    print("="*60)
+    print()
+
+print_system_info()
+
+# Set a random seed for reproducibility
+random_seed = 42
+torch.manual_seed(random_seed)
+np.random.seed(random_seed)
+random.seed(random_seed)
+
+
+
 
 nlp = spacy.load("en_core_web_sm")
 nltk.download('cmudict')
@@ -122,12 +188,12 @@ def feature_engineering(df):
     """
     print("\n--- Adding Features ---")
 
-    df["length"] = df["word"].apply(len)                            #Length of word
-    df["syllables"] = df["word"].apply(textstat.syllable_count)     #Number of Syllables in word
-    df["log_freq"] = np.log(df["count"]+1)                          #logarithm of word count since they vary by orders of magnitude
-    df["morpheme_count"] = df["word"].apply(morpheme_count)        #Number of Morphemes in word
-    df["phoneme_count"] = df["word"].apply(phonemes_count).astype("Int64")         #Number of Phonemes in word
-    df["lemma_level"] = df["word"].apply(lemma_level).astype("Int64")        # Number of Meanings
+    df["length"] = df["word"].apply(len)                                            #Length of word
+    df["syllables"] = df["word"].apply(textstat.syllable_count)                     #Number of Syllables in word
+    df["log_freq"] = np.log(df["count"]+1)                                          #logarithm of word count since they vary by orders of magnitude
+    df["morpheme_count"] = df["word"].apply(morpheme_count)                         #Number of Morphemes in word
+    df["phoneme_count"] = df["word"].apply(phonemes_count).astype("Int64")          #Number of Phonemes in word
+    df["lemma_level"] = df["word"].apply(lemma_level).astype("Int64")               #Number of Meanings
 
     print("Feature Enginnering Complete. Sample:")
     print(df.head(5))
@@ -149,6 +215,7 @@ def label_dataset(df):
     return df
 
 
+
 # --- Main Execution ---
 def main():
     #Preprocess Data if it hasn't been done before
@@ -168,5 +235,12 @@ def main():
         print(df.head(5))
 
 
+
+
+
 if __name__ == "__main__":
     main()
+
+
+
+#Class Sim
