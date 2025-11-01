@@ -3,8 +3,53 @@ import pandas as pd
 import os
 import numpy as np
 from textstat import textstat #https://pypi.org/project/textstat/
+from morphemes import Morphemes #https://pypi.org/project/morphemes/
+import nltk
+from nltk.corpus import cmudict
+import spacy
+from functools import lru_cache
+
+nlp = spacy.load("en_core_web_sm")
+nltk.download('cmudict')
+d = cmudict.dict()
+os.makedirs("./data/morphemes", exist_ok=True)
+m = Morphemes("./data/morphemes")
+
+def phonemes_count(word):
+    try:
+        return len(d[word][0])
+    except:
+        return None
 
 
+@lru_cache(maxsize=100000)   # caches up to 100k words
+def morpheme_count(word):
+    try:
+        result = m.parse(word)
+        return result.get("morpheme_count", None)  
+    except:
+        return None
+ 
+def get_lemma(word):
+    try:
+        return nlp(word)[0].lemma_.lower()
+    except:
+        return word
+    
+def lemma_level(word):
+
+    lemma = get_lemma(word)
+    word_morphs = morpheme_count(word)
+    lemma_morphs = morpheme_count(lemma)
+
+    if word_morphs is None or lemma_morphs is None:
+        return 0 if word == lemma else 1
+
+    level = word_morphs - lemma_morphs
+    if (level == 0 and word != lemma):
+        level = 1 
+
+    return max(0, level)
 
 def save_csv(dataset, local_path):
     dataset.to_csv(local_path, index=False)
@@ -19,7 +64,7 @@ def load_dataset():
     """
     url = "https://norvig.com/ngrams/count_1w.txt"
     local_path = "dataset/word_freq.csv"
-
+    print(os.getcwd())
     if not os.path.exists(local_path):
         print("Downloading dataset...")
         df = pd.read_csv(
@@ -80,6 +125,9 @@ def feature_engineering(df):
     df["length"] = df["word"].apply(len)                            #Length of word
     df["syllables"] = df["word"].apply(textstat.syllable_count)     #Number of Syllables in word
     df["log_freq"] = np.log(df["count"]+1)                          #logarithm of word count since they vary by orders of magnitude
+    df["morpheme_count"] = df["word"].apply(morpheme_count)        #Number of Morphemes in word
+    df["phoneme_count"] = df["word"].apply(phonemes_count).astype("Int64")         #Number of Phonemes in word
+    df["lemma_level"] = df["word"].apply(lemma_level).astype("Int64")        # Number of Meanings
 
     print("Feature Enginnering Complete. Sample:")
     print(df.head(5))
@@ -104,6 +152,7 @@ def label_dataset(df):
 # --- Main Execution ---
 def main():
     #Preprocess Data if it hasn't been done before
+    print(os.getcwd())
     if not os.path.exists("dataset/preprocessed.csv"):
         df = load_dataset()
         inspect_dataset(df)
@@ -117,10 +166,6 @@ def main():
         df = pd.read_csv("dataset/preprocessed.csv")
         print("Loading Complete. Sample:")
         print(df.head(5))
-
-
-    # model training or analysis code will go here later
-    
 
 
 if __name__ == "__main__":
