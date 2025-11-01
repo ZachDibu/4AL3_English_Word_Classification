@@ -215,6 +215,67 @@ def label_dataset(df):
     return df
 
 
+# --- Split Data ---
+def split_data(df, test_size):
+    from sklearn.model_selection import train_test_split
+    from sklearn.preprocessing import StandardScaler
+    import torch
+
+    # Separate features and labels
+    X = df.drop(columns=["word", "difficulty"])   # drop non-numeric & target
+    y = df["difficulty"]
+
+    # Convert categorical labels to numeric (optional: for NN classification)
+    y = y.astype("category").cat.codes  # Beginner=0, Intermediate=1, Advanced=2
+
+    # Split
+    X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=test_size, random_state=random_seed)
+
+    # Scale numeric features
+    normalizer = StandardScaler()
+    X_train_scaled = normalizer.fit_transform(X_train)
+    X_val_scaled = normalizer.transform(X_val)
+
+    # Convert to PyTorch tensors
+    X_train_t = torch.tensor(X_train_scaled, dtype=torch.float32)
+    X_val_t = torch.tensor(X_val_scaled, dtype=torch.float32)
+    y_train_t = torch.tensor(y_train.values, dtype=torch.long).view(-1,1)
+    y_val_t = torch.tensor(y_val.values, dtype=torch.long).view(-1,1)
+
+    print(f"Training features shape: {X_train_t.shape}")
+    print(f"Training target shape: {y_train_t.shape}")
+    print(f"Validation features shape: {X_val_t.shape}")
+    print(f"Validation target shape: {y_val_t.shape}")
+
+    return X_train_t, X_val_t, y_train_t, y_val_t
+
+
+
+# --- Model Definition ---
+class SimpleFF(nn.Module):
+    def __init__(self, input_size, hidden1_size, hidden2_size, output_size):
+        super(SimpleFF, self).__init__()
+        #Define Layers
+        self.fc1 = nn.Linear(input_size,hidden1_size)
+        self.fc2 = nn.Linear(hidden1_size,hidden2_size)
+        self.fc3 = nn.Linear(hidden2_size,output_size)
+
+        #Define Functions
+        self.relu = nn.ReLU()
+        self.sigmoid = nn.Sigmoid()
+
+
+    def forward(self, x):
+        x = self.fc1(x)
+        x = self.relu(x)
+        x = self.fc2(x)
+        x = self.relu(x)
+        x = self.fc3(x)
+        x = self.sigmoid(x)
+        return x
+
+
+
 
 # --- Main Execution ---
 def main():
@@ -234,6 +295,13 @@ def main():
         print("Loading Complete. Sample:")
         print(df.head(5))
 
+    
+    #Split data
+    print("--- Splitting Data ---")
+    X_train, X_val, y_train, y_val = split_data(df, 0.2)
+
+    #Create model
+
 
 
 
@@ -242,5 +310,3 @@ if __name__ == "__main__":
     main()
 
 
-
-#Class Sim
