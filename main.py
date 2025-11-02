@@ -66,12 +66,11 @@ def print_system_info():
 
 print_system_info()
 
-# Set a random seed for reproducibility
+# --- Set a random seed for reproducibility ---
 random_seed = 42
 torch.manual_seed(random_seed)
 np.random.seed(random_seed)
 random.seed(random_seed)
-
 
 
 
@@ -217,19 +216,19 @@ def label_dataset(df):
 
 # --- Split Data ---
 def split_data(df, test_size):
-    from sklearn.model_selection import train_test_split
-    from sklearn.preprocessing import StandardScaler
-    import torch
-
+    
     # Separate features and labels
     X = df.drop(columns=["word", "difficulty"])   # drop non-numeric & target
-    y = df["difficulty"]
+    y = df["difficulty"].astype("category").cat.codes # Convert categorical labels to numeric: Beginner = 0, Intermediate = 1, Advanced = 2
 
-    # Convert categorical labels to numeric (optional: for NN classification)
-    y = y.astype("category").cat.codes  # Beginner=0, Intermediate=1, Advanced=2
+    df['phoneme_count'] = df['phoneme_count'].fillna(0)
+    
+    #print(df.isnull().sum())
 
     # Split
     X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=test_size, random_state=random_seed)
+
+
 
     # Scale numeric features
     normalizer = StandardScaler()
@@ -239,13 +238,13 @@ def split_data(df, test_size):
     # Convert to PyTorch tensors
     X_train_t = torch.tensor(X_train_scaled, dtype=torch.float32)
     X_val_t = torch.tensor(X_val_scaled, dtype=torch.float32)
-    y_train_t = torch.tensor(y_train.values, dtype=torch.long).view(-1,1)
-    y_val_t = torch.tensor(y_val.values, dtype=torch.long).view(-1,1)
+    y_train_t = torch.tensor(y_train.values, dtype=torch.long)
+    y_val_t = torch.tensor(y_val.values, dtype=torch.long)
 
     print(f"Training features shape: {X_train_t.shape}")
     print(f"Training target shape: {y_train_t.shape}")
     print(f"Validation features shape: {X_val_t.shape}")
-    print(f"Validation target shape: {y_val_t.shape}")
+    print(f"Validation target shape: {y_val_t.shape}\n")
 
     return X_train_t, X_val_t, y_train_t, y_val_t
 
@@ -262,7 +261,6 @@ class SimpleFF(nn.Module):
 
         #Define Functions
         self.relu = nn.ReLU()
-        self.sigmoid = nn.Sigmoid()
 
 
     def forward(self, x):
@@ -271,9 +269,70 @@ class SimpleFF(nn.Module):
         x = self.fc2(x)
         x = self.relu(x)
         x = self.fc3(x)
-        x = self.sigmoid(x)
         return x
+    
 
+def calculate_full_loss(model, criterion, X, y):
+    """Helper function to calculate loss over an entire dataset."""
+    model.eval() # Set model to evaluation mode
+    with torch.no_grad(): # Disable gradient calculation
+        outputs = model(X) # shape: [N, num_classes]
+        loss = criterion(outputs, y) # y shape: [N]
+    model.train() # Set model back to train mode
+    return loss.item()
+
+def calculate_accuracy(model, X, y):
+    model.eval()
+    with torch.no_grad():
+        outputs = model(X)
+        _, predicted = torch.max(outputs, 1)
+        correct = (predicted == y).sum().item()
+        accuracy = correct / y.size(0)
+    model.train() #return to training mode
+
+    return accuracy
+
+
+def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y_val, num_iterations, batch_size, check_every):    
+    n_samples = X_train.shape[0]
+    train_losses, val_losses, iterations = [], [], []
+
+    X_train_shuffled = X_train.clone()
+    y_train_shuffled = y_train.clone()
+    current_idx = 0
+
+    model.train()
+    for i in range(num_iterations + 1):
+        if current_idx + batch_size > n_samples:
+            X_train_np, y_train_np = shuffle(X_train_shuffled.numpy(), y_train_shuffled.numpy(),
+                                            random_state=random_seed + i)
+            X_train_shuffled = torch.tensor(X_train_np, dtype=torch.float32)
+            y_train_shuffled = torch.tensor(y_train_np, dtype=torch.long)
+            current_idx = 0
+
+        X_batch = X_train_shuffled[current_idx : current_idx + batch_size]
+        y_batch = y_train_shuffled[current_idx : current_idx + batch_size]
+        current_idx += batch_size
+
+        optimizer.zero_grad()                       #reset gradients
+        output = model(X_batch)                     #forwardpass
+        loss = criterion(output,y_batch)            #calculate loss
+        loss.backward()                             #backwardpass
+        optimizer.step()                            #update weights
+
+        if (i % check_every == 0):
+            #calculate full losses
+            train_loss = calculate_full_loss(model,criterion,X_train,y_train)
+            val_loss = calculate_full_loss(model,criterion,X_val,y_val)
+
+            train_losses.append(train_loss)
+            val_losses.append(val_loss)
+            iterations.append(i)
+
+            print(f"Iteration {i}: Training Loss = {train_loss}, Validation Loss = {val_loss} ")
+
+
+    return train_losses, val_losses, iterations, model # Return the final model
 
 
 
@@ -296,13 +355,39 @@ def main():
         print(df.head(5))
 
     
-    #Split data
+    # --- Split data ---
     print("--- Splitting Data ---")
     X_train, X_val, y_train, y_val = split_data(df, 0.2)
 
-    #Create model
+    # --- MiniBatch with Dropout --- 
+    # --- Hyperparameters ---
+    LEARNING_RATE_MB = 0.001
+    NUM_ITERATIONS_MB = 5000
+    BATCH_SIZE = 16
+    CHECK_EVERY_MB = 500
 
+    # --- Model Initialization ---
 
+    model_mb = SimpleFF(input_size=7,hidden1_size=16,hidden2_size=8,output_size=3)
+    criterion_mb = nn.CrossEntropyLoss()
+    optimizer_mb = torch.optim.SGD(model_mb.parameters(),LEARNING_RATE_MB)
+
+    # --- Run Minibatch Training ---
+    print(" --- Training Mini Batch Model ---")
+    train_losses_mb, val_losses_mb, iterations_mb, model_mb = train_with_minibatch(model_mb,criterion_mb,optimizer_mb,X_train,y_train,X_val,y_val,NUM_ITERATIONS_MB,BATCH_SIZE,CHECK_EVERY_MB)
+
+    # --- Plotting ---
+    print("\n --- Plotting Minibatch model results ---")
+    plt.figure(figsize=(14, 7))
+
+    plt.plot(iterations_mb, train_losses_mb, label='Minibatch - Train Loss', linestyle=':', color='green', marker='o')
+    plt.plot(iterations_mb, val_losses_mb, label='Minibatch - Validation Loss', linestyle='-', color='green', marker='x')
+    plt.title('Part 2: SGD vs. Minibatch SGD Loss Comparison')
+    plt.xlabel('Iterations')
+    plt.ylabel('Loss (BCELoss)')
+    plt.legend()
+    plt.grid(True)
+    plt.show()
 
 
 
