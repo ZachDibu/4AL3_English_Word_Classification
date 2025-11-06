@@ -190,9 +190,22 @@ def feature_engineering(df):
     df["length"] = df["word"].apply(len)                                            #Length of word
     df["syllables"] = df["word"].apply(textstat.syllable_count)                     #Number of Syllables in word
     df["log_freq"] = np.log(df["count"]+1)                                          #logarithm of word count since they vary by orders of magnitude
+
+    """
     df["morpheme_count"] = df["word"].apply(morpheme_count)                         #Number of Morphemes in word
     df["phoneme_count"] = df["word"].apply(phonemes_count).astype("Int64")          #Number of Phonemes in word
     df["lemma_level"] = df["word"].apply(lemma_level).astype("Int64")               #Number of Meanings
+
+
+    # --- Remove NaN values ---
+    df["morpheme_count"] =  df["morpheme_count"].fillna(0)                      
+    df["phoneme_count"] = df["phoneme_count"].fillna(0)                         
+    df["lemma_level"] = df["lemma_level"].fillna(0)   
+    """
+
+    print("\n--- Debugging Feature Columns ---")
+    print(df.isnull().sum())
+           
 
     print("Feature Enginnering Complete. Sample:")
     print(df.head(5))
@@ -220,8 +233,6 @@ def split_data(df, test_size):
     # Separate features and labels
     X = df.drop(columns=["word", "difficulty"])   # drop non-numeric & target
     y = df["difficulty"].astype("category").cat.codes # Convert categorical labels to numeric: Beginner = 0, Intermediate = 1, Advanced = 2
-
-    df['phoneme_count'] = df['phoneme_count'].fillna(0)
     
     #print(df.isnull().sum())
 
@@ -293,9 +304,11 @@ def calculate_accuracy(model, X, y):
     return accuracy
 
 
+
+
 def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y_val, num_iterations, batch_size, check_every):    
     n_samples = X_train.shape[0]
-    train_losses, val_losses, iterations = [], [], []
+    train_losses, val_losses, train_accs, val_accs, iterations = [], [], [], [], []
 
     X_train_shuffled = X_train.clone()
     y_train_shuffled = y_train.clone()
@@ -325,14 +338,19 @@ def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y
             train_loss = calculate_full_loss(model,criterion,X_train,y_train)
             val_loss = calculate_full_loss(model,criterion,X_val,y_val)
 
+            train_acc = calculate_accuracy(model, X_train, y_train)
+            val_acc = calculate_accuracy(model, X_val,y_val)
+
             train_losses.append(train_loss)
             val_losses.append(val_loss)
+            train_accs.append(train_acc)
+            val_accs.append(val_acc)
             iterations.append(i)
 
             print(f"Iteration {i}: Training Loss = {train_loss}, Validation Loss = {val_loss} ")
 
 
-    return train_losses, val_losses, iterations, model # Return the final model
+    return train_losses, val_losses, train_accs, val_accs, iterations, model # Return the final model
 
 
 
@@ -361,32 +379,60 @@ def main():
 
     # --- MiniBatch with Dropout --- 
     # --- Hyperparameters ---
-    LEARNING_RATE_MB = 0.001
-    NUM_ITERATIONS_MB = 5000
+    LEARNING_RATE_MB = 0.01
+    NUM_ITERATIONS_MB = 10000
     BATCH_SIZE = 16
     CHECK_EVERY_MB = 500
 
     # --- Model Initialization ---
 
-    model_mb = SimpleFF(input_size=7,hidden1_size=16,hidden2_size=8,output_size=3)
+    print(" --- Debugging ---")
+    print("Any NaNs in X_train?", torch.isnan(X_train).any().item())
+    print("Any NaNs in X_val?", torch.isnan(X_val).any().item())
+    print("Any Infs in X_train?", torch.isinf(X_train).any().item())
+    print("Any Infs in X_val?", torch.isinf(X_val).any().item())
+
+
+    model_mb = SimpleFF(input_size=4,hidden1_size=16,hidden2_size=8,output_size=3)
     criterion_mb = nn.CrossEntropyLoss()
-    optimizer_mb = torch.optim.SGD(model_mb.parameters(),LEARNING_RATE_MB)
+    optimizer_mb = torch.optim.SGD(model_mb.parameters(),lr=LEARNING_RATE_MB)
 
     # --- Run Minibatch Training ---
     print(" --- Training Mini Batch Model ---")
-    train_losses_mb, val_losses_mb, iterations_mb, model_mb = train_with_minibatch(model_mb,criterion_mb,optimizer_mb,X_train,y_train,X_val,y_val,NUM_ITERATIONS_MB,BATCH_SIZE,CHECK_EVERY_MB)
+    train_losses_mb, val_losses_mb, train_accs_mb, val_accs_mb, iterations_mb, model_mb = train_with_minibatch(model_mb,criterion_mb,optimizer_mb,X_train,y_train,X_val,y_val,NUM_ITERATIONS_MB,BATCH_SIZE,CHECK_EVERY_MB)
+
 
     # --- Plotting ---
     print("\n --- Plotting Minibatch model results ---")
-    plt.figure(figsize=(14, 7))
+    
+    fig, axes = plt.subplots(1, 2, figsize=(16, 6))
 
-    plt.plot(iterations_mb, train_losses_mb, label='Minibatch - Train Loss', linestyle=':', color='green', marker='o')
-    plt.plot(iterations_mb, val_losses_mb, label='Minibatch - Validation Loss', linestyle='-', color='green', marker='x')
-    plt.title('Part 2: SGD vs. Minibatch SGD Loss Comparison')
-    plt.xlabel('Iterations')
-    plt.ylabel('Loss (BCELoss)')
-    plt.legend()
-    plt.grid(True)
+    # Plot accuracies/validations vs dropouts
+    # CODE HERE: inject points in plots
+
+    axes[0].set_title('Minibatch Train and Validation Loss Comparison', fontsize=14, fontweight='bold')
+    axes[0].set_xlabel('Iterations')
+    axes[0].set_ylabel('Loss (CrossEntropyLoss)')
+    axes[0].plot(iterations_mb, train_losses_mb, label='Minibatch - Train Loss', linestyle=':', color='blue', marker='o')
+    axes[0].plot(iterations_mb, val_losses_mb, label='Minibatch - Validation Loss', linestyle='-', color='green', marker='x')
+
+    axes[0].legend()
+    axes[0].grid(True, alpha=0.3)
+
+
+    # CODE HERE: inject points in plots
+
+    axes[1].set_title('Minibatch Train and Validation Accuracy Comparison', fontsize=14, fontweight='bold')
+    axes[1].set_xlabel('Iterations')
+    axes[1].set_ylabel('Accuracy (CrossEntropyLoss)')
+    axes[1].plot(iterations_mb, train_accs_mb, label='Minibatch - Train Loss', linestyle=':', color='blue', marker='o')
+    axes[1].plot(iterations_mb, val_accs_mb, label='Minibatch - Validation Loss', linestyle='-', color='green', marker='x')
+
+    axes[1].legend()
+    axes[1].grid(True, alpha=0.3)
+
+
+    plt.tight_layout()
     plt.show()
 
 
