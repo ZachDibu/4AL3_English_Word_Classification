@@ -212,18 +212,48 @@ def feature_engineering(df):
     return df
 
 
+def cefr_to_difficulty(cefr_level):
+    """
+    Convert CEFR level to Beginner, Intermediate, Advanced
+    """
+    if pd.isna(cefr_level):
+        return None  # We'll handle fallback later
+    cefr_level = cefr_level.upper()
+    if cefr_level in ['A1', 'A2']:
+        return 'Beginner'
+    elif cefr_level in ['B1', 'B2']:
+        return 'Intermediate'
+    elif cefr_level in ['C1', 'C2']:
+        return 'Advanced'
+    else:
+        return None  # Unknown or not standard level
+
 def label_dataset(df):
     """
     Label the dataset with Beginner, Intermediate, Advanced
-    """
-    print("--- Labelling Data ---")
-    df["difficulty"] = pd.qcut(df["log_freq"], 3, labels=["Advanced", "Intermediate", "Beginner"]) #Temporary Labelling based on Frequency of word
+    Implement CEFR labelling from https://github.com/openlanguageprofiles/olp-en-cefrj/blob/master/cefrj-vocabulary-profile-1.5.csv
 
     """
-    Implement CEFR labelling later
-    """
+    print("--- Labelling Data ---")
+
+    # Load CEFR wordlist
+    cefr_df = pd.read_csv("dataset/cefrj-vocabulary-profile-1.5.csv")
+    cefr_df['word'] = cefr_df['headword'].str.lower()
+
+    df = df.merge(cefr_df[['word', 'CEFR']], on='word', how='left')
+    df['difficulty'] = df['CEFR'].apply(cefr_to_difficulty)
+
+
+    # Use original frequency-based difficulty for missing CEFR labels
+    freq_labels = pd.qcut(df["log_freq"], 3, labels=["Advanced", "Intermediate", "Beginner"])
+
+    # Fill difficulty_cefr with freq labels where missing
+    df['difficulty'] = df['difficulty'].combine_first(freq_labels)
+    df.drop(columns=['CEFR'], inplace=True)
+
+
     print("Labelling Complete. Sample:")
-    print(df.head(5))
+    print(df.head(10))
     return df
 
 
@@ -404,6 +434,12 @@ def main():
 
     # --- Plotting ---
     print("\n --- Plotting Minibatch model results ---")
+    print(f"Hyperparameters:\t Learning Rate = {LEARNING_RATE_MB}\t Batch Size = {BATCH_SIZE}")
+    print(f"Final Training Loss = {train_losses_mb[-1]}")
+    print(f"Final Validation Loss = {val_losses_mb[-1]}")
+    print(f"Final Training Accuracy = {train_accs_mb[-1]*100}%")
+    print(f"Final Validation Accuracy = {val_accs_mb[-1]*100}%")
+
     
     fig, axes = plt.subplots(1, 2, figsize=(16, 6))
 
