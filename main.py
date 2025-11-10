@@ -1,6 +1,6 @@
 # --- Imports and Setup ---
 import sys
-if not sys.version.startswith("3.12"):
+if not sys.version.startswith("3.13"):
     raise RuntimeError("This notebook requires Python 3.12")
 
 #pip install numpy pandas matplotlib seaborn scikit-learn torch psutil textstat morphemes spacy
@@ -27,6 +27,8 @@ from sklearn.preprocessing import MinMaxScaler, StandardScaler
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score, recall_score, precision_score
 from sklearn.utils import shuffle
+from sklearn.metrics import classification_report, confusion_matrix
+from sklearn.utils.class_weight import compute_class_weight
 
 # Feature Engineering
 from textstat import textstat #https://pypi.org/project/textstat/
@@ -35,6 +37,9 @@ import nltk
 from nltk.corpus import cmudict
 import spacy
 from functools import lru_cache
+
+DIFF_ORDER = ['Beginner', 'Intermediate', 'Advanced']
+
 
 def print_system_info():
     print("="*60)
@@ -267,7 +272,10 @@ def split_data(df, test_size):
     #print(df.isnull().sum())
 
     # Split
-    X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=test_size, random_state=random_seed)
+    X_train, X_val, y_train, y_val = train_test_split(
+    X, y, test_size=test_size, random_state=random_seed, stratify=y
+)
+
 
 
 
@@ -332,6 +340,63 @@ def calculate_accuracy(model, X, y):
     model.train() #return to training mode
 
     return accuracy
+def ensure_category_order(df):
+    df['difficulty'] = pd.Categorical(df['difficulty'],
+                                      categories=DIFF_ORDER,
+                                      ordered=True)
+    return df
+
+def show_class_distribution(df, title="Overall"):
+    counts = df['difficulty'].value_counts().reindex(DIFF_ORDER, fill_value=0)
+    pct = (counts / max(1, counts.sum()) * 100).round(2)
+    print(f"\n--- Class Distribution ({title}) ---")
+    print(counts.to_string())
+    print((pct.astype(str) + " %").to_string())
+
+def make_weighted_ce(y_train_t, n_classes=3):
+    y_np = y_train_t.numpy()
+    classes = np.arange(n_classes)
+    weights = compute_class_weight(class_weight='balanced',
+                                   classes=classes,
+                                   y=y_np).astype(np.float32)
+    return nn.CrossEntropyLoss(weight=torch.tensor(weights, dtype=torch.float32))
+
+@torch.no_grad()
+def eval_on_split(model, X, y):
+    model.eval()
+    logits = model(X)
+    pred = torch.argmax(logits, dim=1).cpu().numpy()
+    y_np = y.cpu().numpy()
+    acc = accuracy_score(y_np, pred)
+    report = classification_report(y_np, pred,
+                                   labels=[0,1,2],
+                                   target_names=DIFF_ORDER,
+                                   digits=3,
+                                   zero_division=0)
+    cm = confusion_matrix(y_np, pred, labels=[0,1,2])
+    return acc, report, cm
+
+def plot_confmat(cm, title='Confusion Matrix (Validation)', out_path=None):
+    import itertools
+    plt.figure(figsize=(4.8,4.2))
+    plt.imshow(cm, interpolation='nearest', cmap=plt.cm.Blues)
+    plt.title(title)
+    plt.colorbar()
+    ticks = np.arange(len(DIFF_ORDER))
+    plt.xticks(ticks, DIFF_ORDER, rotation=45, ha='right')
+    plt.yticks(ticks, DIFF_ORDER)
+    thresh = cm.max() / 2.0 if cm.max() > 0 else 0.5
+    for i, j in itertools.product(range(cm.shape[0]), range(cm.shape[1])):
+        plt.text(j, i, f"{cm[i, j]}", ha="center",
+                 color="white" if cm[i, j] > thresh else "black")
+    plt.ylabel('True label'); plt.xlabel('Predicted label')
+    plt.tight_layout()
+    if out_path:
+      os.makedirs(os.path.dirname(out_path), exist_ok=True)
+      plt.savefig(out_path, dpi=200, bbox_inches='tight')
+      print(f"[Saved] {out_path}")
+    plt.show()
+
 
 
 
@@ -386,7 +451,6 @@ def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y
 
 # --- Main Execution ---
 def main():
-    #Preprocess Data if it hasn't been done before
     print(os.getcwd())
     if not os.path.exists("dataset/preprocessed.csv"):
         df = load_dataset()
@@ -394,27 +458,24 @@ def main():
         df = preprocess_dataset(df)
         df = feature_engineering(df)
         df = label_dataset(df)
-        save_csv(df,"dataset/preprocessed.csv")
+        df = ensure_category_order(df)
+        show_class_distribution(df, "After labelling")
+        save_csv(df, "dataset/preprocessed.csv")
     else:
-        #if it has, load the existing file
         print("Loading dataset from local file...")
         df = pd.read_csv("dataset/preprocessed.csv")
+        df = ensure_category_order(df)
         print("Loading Complete. Sample:")
         print(df.head(5))
+        show_class_distribution(df, "Loaded cache")
 
-    
-    # --- Split data ---
     print("--- Splitting Data ---")
     X_train, X_val, y_train, y_val = split_data(df, 0.2)
 
-    # --- MiniBatch with Dropout --- 
-    # --- Hyperparameters ---
     LEARNING_RATE_MB = 0.01
     NUM_ITERATIONS_MB = 10000
     BATCH_SIZE = 16
     CHECK_EVERY_MB = 500
-
-    # --- Model Initialization ---
 
     print(" --- Debugging ---")
     print("Any NaNs in X_train?", torch.isnan(X_train).any().item())
@@ -422,17 +483,17 @@ def main():
     print("Any Infs in X_train?", torch.isinf(X_train).any().item())
     print("Any Infs in X_val?", torch.isinf(X_val).any().item())
 
+    model_mb = SimpleFF(input_size=X_train.shape[1], hidden1_size=16, hidden2_size=8, output_size=3)
+    criterion_mb = make_weighted_ce(y_train, n_classes=3)  # weighted CE for imbalance
+    optimizer_mb = torch.optim.SGD(model_mb.parameters(), lr=LEARNING_RATE_MB)
 
-    model_mb = SimpleFF(input_size=4,hidden1_size=16,hidden2_size=8,output_size=3)
-    criterion_mb = nn.CrossEntropyLoss()
-    optimizer_mb = torch.optim.SGD(model_mb.parameters(),lr=LEARNING_RATE_MB)
-
-    # --- Run Minibatch Training ---
     print(" --- Training Mini Batch Model ---")
-    train_losses_mb, val_losses_mb, train_accs_mb, val_accs_mb, iterations_mb, model_mb = train_with_minibatch(model_mb,criterion_mb,optimizer_mb,X_train,y_train,X_val,y_val,NUM_ITERATIONS_MB,BATCH_SIZE,CHECK_EVERY_MB)
+    train_losses_mb, val_losses_mb, train_accs_mb, val_accs_mb, iterations_mb, model_mb = train_with_minibatch(
+        model_mb, criterion_mb, optimizer_mb,
+        X_train, y_train, X_val, y_val,
+        NUM_ITERATIONS_MB, BATCH_SIZE, CHECK_EVERY_MB
+    )
 
-
-    # --- Plotting ---
     print("\n --- Plotting Minibatch model results ---")
     print(f"Hyperparameters:\t Learning Rate = {LEARNING_RATE_MB}\t Batch Size = {BATCH_SIZE}")
     print(f"Final Training Loss = {train_losses_mb[-1]}")
@@ -440,40 +501,41 @@ def main():
     print(f"Final Training Accuracy = {train_accs_mb[-1]*100}%")
     print(f"Final Validation Accuracy = {val_accs_mb[-1]*100}%")
 
-    
     fig, axes = plt.subplots(1, 2, figsize=(16, 6))
-
-    # Plot accuracies/validations vs dropouts
-    # CODE HERE: inject points in plots
-
-    axes[0].set_title('Minibatch Train and Validation Loss Comparison', fontsize=14, fontweight='bold')
+    axes[0].set_title('Minibatch Train and Validation Loss', fontsize=14, fontweight='bold')
     axes[0].set_xlabel('Iterations')
     axes[0].set_ylabel('Loss (CrossEntropyLoss)')
-    axes[0].plot(iterations_mb, train_losses_mb, label='Minibatch - Train Loss', linestyle=':', color='blue', marker='o')
-    axes[0].plot(iterations_mb, val_losses_mb, label='Minibatch - Validation Loss', linestyle='-', color='green', marker='x')
+    axes[0].plot(iterations_mb, train_losses_mb, label='Train Loss', linestyle=':', color='blue', marker='o')
+    axes[0].plot(iterations_mb, val_losses_mb, label='Validation Loss', linestyle='-', color='green', marker='x')
+    axes[0].legend(); axes[0].grid(True, alpha=0.3)
 
-    axes[0].legend()
-    axes[0].grid(True, alpha=0.3)
-
-
-    # CODE HERE: inject points in plots
-
-    axes[1].set_title('Minibatch Train and Validation Accuracy Comparison', fontsize=14, fontweight='bold')
+    axes[1].set_title('Minibatch Train and Validation Accuracy', fontsize=14, fontweight='bold')
     axes[1].set_xlabel('Iterations')
-    axes[1].set_ylabel('Accuracy (CrossEntropyLoss)')
-    axes[1].plot(iterations_mb, train_accs_mb, label='Minibatch - Train Loss', linestyle=':', color='blue', marker='o')
-    axes[1].plot(iterations_mb, val_accs_mb, label='Minibatch - Validation Loss', linestyle='-', color='green', marker='x')
+    axes[1].set_ylabel('Accuracy')
+    axes[1].plot(iterations_mb, train_accs_mb, label='Train Acc', linestyle=':', color='blue', marker='o')
+    axes[1].plot(iterations_mb, val_accs_mb, label='Validation Acc', linestyle='-', color='green', marker='x')
+    axes[1].legend(); axes[1].grid(True, alpha=0.3)
 
-    axes[1].legend()
-    axes[1].grid(True, alpha=0.3)
-
-
+    os.makedirs("experiments", exist_ok=True)
     plt.tight_layout()
+    plt.savefig("experiments/learning_curves.png", dpi=200, bbox_inches='tight')
+    print("[Saved] experiments/learning_curves.png")
     plt.show()
+
+    # Validation evaluation (report + confusion matrix)
+    val_acc, val_report, val_cm = eval_on_split(model_mb, X_val, y_val)
+    print("\n[Validation Accuracy]:", round(val_acc*100, 2), "%")
+    print("\n[Validation Classification Report]\n", val_report)
+
+    with open("experiments/val_classification_report.txt", "w", encoding="utf-8") as f:
+        f.write(val_report)
+    np.savetxt("experiments/val_confusion_matrix.csv", val_cm, fmt='%d', delimiter=',')
+    print("[Saved] experiments/val_classification_report.txt")
+    print("[Saved] experiments/val_confusion_matrix.csv")
+
+    plot_confmat(val_cm, title='Confusion Matrix (Validation)', out_path="experiments/val_confmat.png")
 
 
 
 if __name__ == "__main__":
     main()
-
-
