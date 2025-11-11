@@ -27,8 +27,8 @@
 \title{Group 72 Progress Report:\\English Word Difficulty Classification}
 
 
-\author{Zachary DiBussolo, Yunkai Li, Third Author \\
-  \texttt{\{dibussoz, li1494,macid3\}@mcmaster.ca} }
+\author{Zachary DiBussolo, Yunkai Li, Prit Raj \\
+  \texttt{\{dibussoz, li1494, rajp4\}@mcmaster.ca} }
 
 %\author{
 %  \textbf{First Author\textsuperscript{1}},
@@ -87,17 +87,26 @@ While each of these works touches on vocabulary difficulty or text difficulty, n
 
 \section{Dataset}
 
-Our dataset is based on frequency counts of 333,333 English words obtained from Norvig’s unigram frequency list (\url{https://norvig.com/ngrams/count_1w.txt} ). This comprehensive word frequency resource serves as a foundation for extracting more sophisticated linguistic features relevant to word difficulty prediction. 
+Our dataset is based on a combination of the CEFR-J Vocabulary Profile (v1.5) (\url{https://github.com/openlanguageprofiles/olp-en-cefrj/blob/master/cefrj-vocabulary-profile-1.5.csv} )
+ and the Octanove Advanced Vocabulary Profile (C1–C2) (\url{https://github.com/openlanguageprofiles/olp-en-cefrj/blob/master/octanove-vocabulary-profile-c1c2-1.0.csv} ) which together contain almost 10000 word. The main columns we used from it were headword, pos (part of speech), and CEFR.
 
-To ensure consistency and improve data quality, all words were preprocessed by converting to lowercase and removing any entries with missing or incomplete data. Non-alphabetic words—those containing numbers, punctuation, or other special characters—were filtered out to focus on standard lexical items. To balance computational feasibility with sufficient coverage, we selected the top 10,000 words based on frequency, resulting in an approximately equal distribution across high, medium, and low-frequency ranges. 
+On top of that we used a dataset with frequency counts of 333,333 English words obtained from Norvig’s unigram frequency list (\url{https://norvig.com/ngrams/count_1w.txt} ). This comprehensive word frequency resource serves as a foundation for extracting more sophisticated linguistic features relevant to word difficulty prediction. Each word from the first 2 datasets was mapped this dataset to create another column for word frequency in our main dataset.
 
-For annotation, we leveraged the CEFR Vocabulary Profile version 1.5, which provides mappings of English words to CEFR levels ranging from A1 to C2. These CEFR levels were mapped into three broader difficulty categories: Beginner, Intermediate, and Advanced, using a predefined conversion dictionary. Words lacking CEFR annotations were excluded to maintain label reliability and consistency in the supervised learning setup. 
+To ensure consistency and improve data quality, all words were preprocessed by converting to lowercase and removing any entries with missing or incomplete data. Non-alphabetic words—those containing numbers, punctuation, or other special characters—were filtered out to focus on standard lexical items. We also removed duplicates and any rows which had empty values.
+
+For annotation, we used the CEFR column which provides mappings of English words to CEFR levels ranging from A1 to C2. These CEFR levels were mapped into three broader difficulty categories: Beginner, Intermediate, and Advanced, using a predefined conversion dictionary. Words lacking CEFR annotations were excluded to maintain label reliability and consistency in the supervised learning setup. 
 
 This curated and labeled dataset thus combines frequency-based information with established proficiency levels, providing a robust basis for training and evaluating models that predict word difficulty for ESL learners.
 
+
 \section{Features}
 
-Describe any features you used for your model, or how your data was input to your model. Are you doing feature engineering or feature selection? Are you learning embeddings? Is it all part of one neural network? Refer to item 2. This may range from 0.25 pages to 0.5 pages.
+From the ingested dataset we used word frequency and pos (part of speech like noun, verb, etc) as features. To make it so that the model could accept the pos we made it into a one hot vector with columns such as noun, verb.  Word frequency is useful for the model because word which are seen and heard more often tend to be much easier to learn. POS was used because the contexst and way a word is used could easily relate to the difficulty of it. This was seen in the dataset where identical words but different POS had different cefr difficulty levels.
+
+The labels which were the difficulty derived from the cefr was converted into numeric values (0 for begginer, 1 for intermediate, 2 for advanced) for the model. 
+
+To further enhance the model we used feature engineering to create more feature columns which we thought would have an impact on word difficulty. These features include word length as a simple gauge for lexical complexity. It also includes syllable count and phoneme count which represents the number of distinct units of sounds. These 2 are good measures pronounciation difficulty which would have a direct impact on learning the word. Finnally we also had morpheme count which is the number of the smalles meaningful subunits in a word, and lemma level which is the difference in morpheme counts of the word and its base form. These 2 are good measures for the complexity of a word
+
 
 \section{Implementation}
 
@@ -191,8 +200,9 @@ Write in this section a few sentences describing the contributions of each team 
 Completed Sections 1 (Introduction), 2 (Related Work), and 3 (Dataset) of the report. Developed the data handling and preprocessing pipeline, including the \texttt{print\_system\_info()}, \texttt{save\_csv()}, \texttt{load\_dataset()}, \texttt{inspect\_dataset()}, \texttt{preprocess\_dataset()}, and \texttt{feature\_engineering()} functions. Implemented the labeling and splitting modules (\texttt{cefr\_to\_difficulty()}, \texttt{label\_dataset()}, \texttt{split\_data()}) and designed the core neural model \texttt{SimpleFF}. Wrote the training and evaluation components (\texttt{calculate\_full\_loss()}, \texttt{calculate\_accuracy()}, \texttt{train\_with\_minibatch()}) and integrated them into the main workflow for data loading, model training, and visualization of loss and accuracy trends.
 
 \medskip
-\textbf{[Teammate Name 2]:}
-[Describe contributions here — for example, handled model experimentation, additional data analysis, or literature review.]
+\textbf{[Prit Raj]:}
+
+Edited Section 3 (Dataset), completed Section 4 (Features), further developed data ingestion, data preprocessing, and feature engineering. This includes \texttt{phonemes\_count()}, \texttt{morpheme\_count()}, \texttt{get\_lemma()}, \texttt{lemma\_level()}, \texttt{download\_frequencies\_dataset()}, \texttt{download\_CEFR\_dataset()}, \texttt{preprocess\_datasets()}, \texttt{feature\_engineering()}
 
 \medskip
 \textbf{[Teammate Name 3]:}
