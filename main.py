@@ -1,7 +1,6 @@
 # --- Imports and Setup ---
 import sys
 
-
 #pip install numpy pandas matplotlib seaborn scikit-learn torch psutil textstat morphemes spacy
 
 # Hardware and user spercifications
@@ -76,19 +75,80 @@ torch.manual_seed(random_seed)
 np.random.seed(random_seed)
 random.seed(random_seed)
 
-
-
 nlp = spacy.load("en_core_web_sm")
 nltk.download('cmudict')
 d = cmudict.dict()
 os.makedirs("./data/morphemes", exist_ok=True)
 m = Morphemes("./data/morphemes")
 
-def phonemes_count(word):
-    try:
-        return len(d[word][0])
-    except:
-        return 1
+# --- Inspect the dataset ---
+def inspect_dataset(df):
+    """
+    Print key information about the dataset for analysis.
+    """
+    print("\n--- Dataset Overview ---")
+    print(df.head(10))
+    print(f"\nTotal words in dataset: {len(df)}")
+    print("\nDataset info:")
+    print(df.info())
+
+
+# --- Download the English Word Frequency Distribution Dataset ---
+def download_frequencies_dataset():
+
+    url = "https://norvig.com/ngrams/count_1w.txt"
+    local_path = "dataset/words_freq.csv"
+
+    # Makes sure directory for the dataset exists and if not creates one
+    os.makedirs(os.path.dirname(local_path), exist_ok=True)
+
+    if not os.path.exists(local_path):
+        print(f"\nDownloading dataset from:\n {url}\nSaving to: {local_path}")
+        df = pd.read_csv(
+            url,
+            sep="\t",          # words and counts are separated by tabs
+            names=["word", "count"],
+            header=None,
+            engine="python"
+        ) 
+        df["count"] = df["count"].astype("int64")
+        
+        # Save locally for faster reuse
+        save_csv(df,local_path)
+        print("\nDownload Complete")
+    else:
+        print("\nLoading dataset from local file...")
+        df = pd.read_csv(local_path)
+    return df
+
+
+# --- Download the English Word CEFR Dataset ---
+def download_CEFR_dataset():
+    url = "https://raw.githubusercontent.com/openlanguageprofiles/olp-en-cefrj/master/cefrj-vocabulary-profile-1.5.csv"
+    url2 = "https://raw.githubusercontent.com/openlanguageprofiles/olp-en-cefrj/master/octanove-vocabulary-profile-c1c2-1.0.csv"
+    local_path = "dataset/words_cefr.csv"
+
+    # Makes sure directory for the dataset exists and if not creates one
+    os.makedirs(os.path.dirname(local_path), exist_ok=True)
+
+    if not os.path.exists(local_path):
+        print(f"\nDownloading datasets from:\n {url}\n  {url2}\nSaving to: {local_path}")
+        df1 = pd.read_csv(url, engine="python") 
+        df2 = pd.read_csv(url2, engine="python")
+        df = pd.concat([df1, df2], ignore_index=True)
+        # Save locally for faster reuse
+        save_csv(df,local_path)
+        print("\nDownload Complete")
+    else:
+        print("Loading dataset from local file...")
+        df = pd.read_csv(local_path)
+    return df
+
+
+# --- Save dataset as a csv file
+def save_csv(dataset, local_path):
+    dataset.to_csv(local_path, index=False)
+    print(f"Dataset saved locally as {local_path}")
 
 
 CACHE_PATH = "dataset/morpheme_cache.csv"
@@ -101,6 +161,12 @@ else:
     morpheme_cache = pd.DataFrame(columns=["word", "morpheme_count"])
     morpheme_cache_dict = {}
 
+# --- Functions for Adding phoneme, morpheme, and lemma-level features ---
+def phonemes_count(word):
+    try:
+        return len(d[word][0])
+    except:
+        return 1
 
 
 def morpheme_count(word):
@@ -148,6 +214,7 @@ def lemma_level(word):
 
     return max(0, level)
 
+# --- Dictionary to convert CEFR to 3 categories of Difficulty ---
 def cefr_to_difficulty(cefr_level):
     """
     Convert CEFR level to Beginner, Intermediate, Advanced
@@ -164,59 +231,6 @@ def cefr_to_difficulty(cefr_level):
     else:
         return None  # Unknown or not standard level
 
-def save_csv(dataset, local_path):
-    dataset.to_csv(local_path, index=False)
-    print(f"Dataset saved locally as {local_path}")
-
-
-def download_frequencies_dataset():
-
-    url = "https://norvig.com/ngrams/count_1w.txt"
-    local_path = "dataset/words_freq.csv"
-
-    # Makes sure directory for the dataset exists and if not creates one
-    os.makedirs(os.path.dirname(local_path), exist_ok=True)
-
-    if not os.path.exists(local_path):
-        print(f"\nDownloading dataset from:\n {url}\nSaving to: {local_path}")
-        df = pd.read_csv(
-            url,
-            sep="\t",          # words and counts are separated by tabs
-            names=["word", "count"],
-            header=None,
-            engine="python"
-        ) 
-        df["count"] = df["count"].astype("int64")
-        
-        # Save locally for faster reuse
-        save_csv(df,local_path)
-        print("\nDownload Complete")
-    else:
-        print("\nLoading dataset from local file...")
-        df = pd.read_csv(local_path)
-    return df
-
-def download_CEFR_dataset():
-    url = "https://raw.githubusercontent.com/openlanguageprofiles/olp-en-cefrj/master/cefrj-vocabulary-profile-1.5.csv"
-    url2 = "https://raw.githubusercontent.com/openlanguageprofiles/olp-en-cefrj/master/octanove-vocabulary-profile-c1c2-1.0.csv"
-    local_path = "dataset/words_cefr.csv"
-
-    # Makes sure directory for the dataset exists and if not creates one
-    os.makedirs(os.path.dirname(local_path), exist_ok=True)
-
-    if not os.path.exists(local_path):
-        print(f"\nDownloading datasets from:\n {url}\n  {url2}\nSaving to: {local_path}")
-        df1 = pd.read_csv(url, engine="python") 
-        df2 = pd.read_csv(url2, engine="python")
-        df = pd.concat([df1, df2], ignore_index=True)
-        # Save locally for faster reuse
-        save_csv(df,local_path)
-        print("\nDownload Complete")
-    else:
-        print("Loading dataset from local file...")
-        df = pd.read_csv(local_path)
-    return df
-    
 
 # --- Load the dataset ---
 def preprocess_datasets(df, freq):
@@ -270,18 +284,6 @@ def feature_engineering(df):
 
     return df
 
-
-    
-# --- Inspect the dataset ---
-def inspect_dataset(df):
-    """
-    Print key information about the dataset for analysis.
-    """
-    print("\n--- Dataset Overview ---")
-    print(df.head(10))
-    print(f"\nTotal words in dataset: {len(df)}")
-    print("\nDataset info:")
-    print(df.info())
 
 
 # --- Split Data ---
@@ -341,6 +343,7 @@ class SimpleFF(nn.Module):
         return x
     
 
+# --- Helper Functions for calculating loss and accuracy during training ---
 def calculate_full_loss(model, criterion, X, y):
     """Helper function to calculate loss over an entire dataset."""
     model.eval() # Set model to evaluation mode
@@ -360,6 +363,56 @@ def calculate_accuracy(model, X, y):
     model.train() #return to training mode
 
     return accuracy
+
+# --- function to train model with minibatch for a number of iterations and recording output every num_iterations/10 of the time ---
+def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y_val, num_iterations, batch_size, check_every):    
+    n_samples = X_train.shape[0]
+    train_losses, val_losses, train_accs, val_accs, iterations = [], [], [], [], []
+
+    X_train_shuffled = X_train.clone()
+    y_train_shuffled = y_train.clone()
+    current_idx = 0
+
+    model.train()
+    for i in range(num_iterations + 1):
+        if current_idx + batch_size > n_samples:
+            X_train_np, y_train_np = shuffle(X_train_shuffled.numpy(), y_train_shuffled.numpy(),
+                                            random_state=random_seed + i)
+            X_train_shuffled = torch.tensor(X_train_np, dtype=torch.float32)
+            y_train_shuffled = torch.tensor(y_train_np, dtype=torch.long)
+            current_idx = 0
+
+        X_batch = X_train_shuffled[current_idx : current_idx + batch_size]
+        y_batch = y_train_shuffled[current_idx : current_idx + batch_size]
+        current_idx += batch_size
+
+        optimizer.zero_grad()                       #reset gradients
+        output = model(X_batch)                     #forwardpass
+        loss = criterion(output,y_batch)            #calculate loss
+        loss.backward()                             #backwardpass
+        optimizer.step()                            #update weights
+
+        if (i % check_every == 0):
+            #calculate full losses
+            train_loss = calculate_full_loss(model,criterion,X_train,y_train)
+            val_loss = calculate_full_loss(model,criterion,X_val,y_val)
+
+            train_acc = calculate_accuracy(model, X_train, y_train)
+            val_acc = calculate_accuracy(model, X_val,y_val)
+
+            train_losses.append(train_loss)
+            val_losses.append(val_loss)
+            train_accs.append(train_acc)
+            val_accs.append(val_acc)
+            iterations.append(i)
+
+            print(f"Iteration {i}: Training Loss = {train_loss}, Validation Loss = {val_loss} ")
+
+
+    return train_losses, val_losses, train_accs, val_accs, iterations, model # Return the final model
+
+
+# --- Functions for making Confusion matrix
 def ensure_category_order(df):
     df['difficulty'] = pd.Categorical(df['difficulty'],
                                       categories=DIFF_ORDER,
@@ -418,55 +471,10 @@ def plot_confmat(cm, title='Confusion Matrix (Validation)', out_path=None):
     plt.show()
 
 
-def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y_val, num_iterations, batch_size, check_every):    
-    n_samples = X_train.shape[0]
-    train_losses, val_losses, train_accs, val_accs, iterations = [], [], [], [], []
-
-    X_train_shuffled = X_train.clone()
-    y_train_shuffled = y_train.clone()
-    current_idx = 0
-
-    model.train()
-    for i in range(num_iterations + 1):
-        if current_idx + batch_size > n_samples:
-            X_train_np, y_train_np = shuffle(X_train_shuffled.numpy(), y_train_shuffled.numpy(),
-                                            random_state=random_seed + i)
-            X_train_shuffled = torch.tensor(X_train_np, dtype=torch.float32)
-            y_train_shuffled = torch.tensor(y_train_np, dtype=torch.long)
-            current_idx = 0
-
-        X_batch = X_train_shuffled[current_idx : current_idx + batch_size]
-        y_batch = y_train_shuffled[current_idx : current_idx + batch_size]
-        current_idx += batch_size
-
-        optimizer.zero_grad()                       #reset gradients
-        output = model(X_batch)                     #forwardpass
-        loss = criterion(output,y_batch)            #calculate loss
-        loss.backward()                             #backwardpass
-        optimizer.step()                            #update weights
-
-        if (i % check_every == 0):
-            #calculate full losses
-            train_loss = calculate_full_loss(model,criterion,X_train,y_train)
-            val_loss = calculate_full_loss(model,criterion,X_val,y_val)
-
-            train_acc = calculate_accuracy(model, X_train, y_train)
-            val_acc = calculate_accuracy(model, X_val,y_val)
-
-            train_losses.append(train_loss)
-            val_losses.append(val_loss)
-            train_accs.append(train_acc)
-            val_accs.append(val_acc)
-            iterations.append(i)
-
-            print(f"Iteration {i}: Training Loss = {train_loss}, Validation Loss = {val_loss} ")
-
-
-    return train_losses, val_losses, train_accs, val_accs, iterations, model # Return the final model
-
 
 # --- Main Execution ---
 def main():
+    # --- Preprocessing, Labelling, and Loading Dataset ---
     print(os.getcwd())
     if not os.path.exists("dataset/preprocessed.csv"):
         freq = download_frequencies_dataset()
@@ -488,21 +496,18 @@ def main():
     print("--- Splitting Data ---")
     X_train, X_val, y_train, y_val = split_data(df, 0.2)
 
+    # --- Hyperparameters for Mini-Batch Model ---
     LEARNING_RATE_MB = 0.01
-    NUM_ITERATIONS_MB = 10000
-    BATCH_SIZE = 16
-    CHECK_EVERY_MB = 500
+    NUM_ITERATIONS_MB = 60000
+    BATCH_SIZE = 64
+    CHECK_EVERY_MB = 3000
 
-    print(" --- Debugging ---")
-    print("Any NaNs in X_train?", torch.isnan(X_train).any().item())
-    print("Any NaNs in X_val?", torch.isnan(X_val).any().item())
-    print("Any Infs in X_train?", torch.isinf(X_train).any().item())
-    print("Any Infs in X_val?", torch.isinf(X_val).any().item())
-
+    # --- Define Mini-Batch Model ---
     model_mb = SimpleFF(input_size=X_train.shape[1], hidden1_size=16, hidden2_size=8, output_size=3)
     criterion_mb = make_weighted_ce(y_train, n_classes=3)  # weighted CE for imbalance
     optimizer_mb = torch.optim.SGD(model_mb.parameters(), lr=LEARNING_RATE_MB)
 
+    # --- Train Mini-Batch Model
     print(" --- Training Mini Batch Model ---")
     train_losses_mb, val_losses_mb, train_accs_mb, val_accs_mb, iterations_mb, model_mb = train_with_minibatch(
         model_mb, criterion_mb, optimizer_mb,
@@ -510,6 +515,7 @@ def main():
         NUM_ITERATIONS_MB, BATCH_SIZE, CHECK_EVERY_MB
     )
 
+    # --- Display Mini-Batch Results ---
     print("\n --- Plotting Minibatch model results ---")
     print(f"Hyperparameters:\t Learning Rate = {LEARNING_RATE_MB}\t Batch Size = {BATCH_SIZE}")
     print(f"Final Training Loss = {train_losses_mb[-1]}")
