@@ -418,9 +418,6 @@ def plot_confmat(cm, title='Confusion Matrix (Validation)', out_path=None):
     plt.show()
 
 
-
-
-
 def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y_val, num_iterations, batch_size, check_every):    
     n_samples = X_train.shape[0]
     train_losses, val_losses, train_accs, val_accs, iterations = [], [], [], [], []
@@ -466,7 +463,6 @@ def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y
 
 
     return train_losses, val_losses, train_accs, val_accs, iterations, model # Return the final model
-
 
 
 # --- Main Execution ---

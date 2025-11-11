@@ -112,7 +112,38 @@ To further enhance the model we used feature engineering to create more feature 
 
 \section{Implementation}
 
-Describe your model and implementation here. Refer to item 4. This may take around a page.
+The implementation for this project follows a modular and reproducible pipeline designed for clarity, scalability, and robust experimentation. It is organized into distinct components for data preprocessing, model definition, training, and evaluation, with all major functionalities implemented in Python using \texttt{PyTorch} and \texttt{pandas}.
+
+\subsection{Data Splitting and Preprocessing}
+After dataset creation, the data is split into training and validation subsets using stratified sampling to preserve the proportional distribution of difficulty levels (Beginner, Intermediate, Advanced). Categorical features such as \texttt{pos} (part of speech) are converted into one-hot encoded vectors using \texttt{pd.get\_dummies()}. Non-numeric columns (\texttt{word} and \texttt{difficulty}) are removed from the feature set to ensure numerical compatibility with neural network inputs.
+
+Feature scaling is applied using \texttt{StandardScaler}, which standardizes numeric inputs to have zero mean and a standard deviation of one, a key step for stabilizing training and improving convergence in gradient-based models. The resulting data is then converted into PyTorch tensors for model input compatibility.
+
+\subsection{Model Architecture}
+The model, named \texttt{SimpleFF}, is a fully connected feedforward neural network implemented using the \texttt{torch.nn.Module} class. It consists of three linear layers:
+\begin{itemize}
+    \item \textbf{Input layer:} accepts the preprocessed feature vectors,
+    \item \textbf{Two hidden layers:} with 16 and 8 neurons respectively, each followed by \texttt{ReLU} activation functions to introduce non-linearity,
+    \item \textbf{Output layer:} contains three units corresponding to the difficulty classes (Beginner, Intermediate, Advanced).
+\end{itemize}
+
+This compact architecture was chosen for interpretability and efficiency, given the limited feature dimensionality and the categorical nature of the classification problem. The model uses the \texttt{CrossEntropyLoss} function for multi-class classification, and class weights are applied through \texttt{make\_weighted\_ce()} to handle slight class imbalance in the dataset.
+
+\subsection{Training and Optimization}
+The network is trained using stochastic gradient descent (SGD) with a learning rate of 0.01 and a mini-batch size of 16. The custom training routine \texttt{train\_with\_minibatch()} handles shuffled mini-batch sampling, forward and backward propagation, and optimizer updates. Training and validation losses, along with corresponding accuracies, are computed every fixed number of iterations using helper functions such as \texttt{calculate\_full\_loss()} and \texttt{calculate\_accuracy()}.
+
+This iterative monitoring allows for early insight into learning dynamics and helps detect potential issues such as overfitting or vanishing gradients. Training progress is visualized through plotted learning curves, which display both loss and accuracy trends for training and validation sets.
+
+\subsection{Evaluation and Visualization}
+The trained model is evaluated on the validation set using the \texttt{eval\_on\_split()} function, which computes overall accuracy, a detailed classification report (precision, recall, and F1-score per class), and a confusion matrix. The confusion matrix is visualized using the \texttt{plot\_confmat()} function to provide an interpretable view of class-specific performance.
+
+All results, including the learning curves, confusion matrix, and classification metrics, are automatically saved in an \texttt{/experiments} directory for record-keeping and reproducibility.
+
+\subsection{Summary}
+Overall, the implementation combines systematic preprocessing, a clean feedforward architecture, and thorough evaluation to form a reproducible framework for predicting word difficulty levels. The modular design of the code allows future integration of more advanced architectures or linguistic features while maintaining interpretability and experimental control.
+
+
+
 
 \section{Results and Evaluation}
 
@@ -199,7 +230,7 @@ Write in this section a few sentences describing the contributions of each team 
 
 \textbf{Zachary DiBussolo:}
 
-Completed Sections 1 (Introduction), 2 (Related Work), and 3 (Dataset) of the report. Developed the data handling and preprocessing pipeline, including the \texttt{print\_system\_info()}, \texttt{save\_csv()}, \texttt{download\_frequencies\_dataset()}, \texttt{inspect\_dataset()}, \texttt{preprocess\_dataset()}, and \texttt{feature\_engineering()} functions. Implemented the labeling and splitting modules (\texttt{cefr\_to\_difficulty()}, \texttt{split\_data()}) and designed the core neural model \texttt{SimpleFF}. Wrote the training and evaluation components (\texttt{calculate\_full\_loss()}, \texttt{calculate\_accuracy()}, \texttt{train\_with\_minibatch()}) and integrated them into the main workflow for data loading, model training, and visualization of loss and accuracy trends in a line graph.
+Completed Sections 1 (Introduction), 2 (Related Work), 3 (Dataset), 5 (Implementation) of the report. Developed the data handling and preprocessing pipeline, including the \texttt{print\_system\_info()}, \texttt{save\_csv()}, \texttt{download\_frequencies\_dataset()}, \texttt{inspect\_dataset()}, \texttt{preprocess\_dataset()}, and \texttt{feature\_engineering()} functions. Implemented the labeling and splitting modules (\texttt{cefr\_to\_difficulty()}, \texttt{split\_data()}) and designed the core neural model \texttt{SimpleFF}. Wrote the training and evaluation components (\texttt{calculate\_full\_loss()}, \texttt{calculate\_accuracy()}, \texttt{train\_with\_minibatch()}) and integrated them into the main workflow for data loading, model training, and visualization of loss and accuracy trends in a line graph.
 
 \medskip
 \textbf{[Prit Raj]:}
