@@ -1,7 +1,6 @@
 # --- Imports and Setup ---
 import sys
-if not sys.version.startswith("3.13"):
-    raise RuntimeError("This notebook requires Python 3.12")
+
 
 #pip install numpy pandas matplotlib seaborn scikit-learn torch psutil textstat morphemes spacy
 
@@ -36,7 +35,7 @@ from morphemes import Morphemes #https://pypi.org/project/morphemes/
 import nltk
 from nltk.corpus import cmudict
 import spacy
-from functools import lru_cache
+
 
 DIFF_ORDER = ['Beginner', 'Intermediate', 'Advanced']
 
@@ -89,16 +88,44 @@ def phonemes_count(word):
     try:
         return len(d[word][0])
     except:
-        return None
+        return 1
 
 
-@lru_cache(maxsize=100000)   # caches up to 100k words
+CACHE_PATH = "dataset/morpheme_cache.csv"
+
+# Load cache if exists
+if os.path.exists(CACHE_PATH):
+    morpheme_cache = pd.read_csv(CACHE_PATH)
+    morpheme_cache_dict = dict(zip(morpheme_cache["word"], morpheme_cache["morpheme_count"]))
+else:
+    morpheme_cache = pd.DataFrame(columns=["word", "morpheme_count"])
+    morpheme_cache_dict = {}
+
+
+
 def morpheme_count(word):
+
+    # Check local dict first
+    if word in morpheme_cache_dict:
+        return morpheme_cache_dict[word]
+
+    # If not cached, parse it
     try:
         result = m.parse(word)
-        return result.get("morpheme_count", None)  
-    except:
-        return None
+        count = int(result.get("morpheme_count", 1))
+    except Exception:
+        count = 1
+
+    # Add to cache 
+    morpheme_cache_dict[word] = count
+    morpheme_cache.loc[len(morpheme_cache)] = [word, count]
+
+    # Periodically save 
+    if len(morpheme_cache) % 500 == 0:
+        morpheme_cache.drop_duplicates(subset=["word"], inplace=True)
+        morpheme_cache.to_csv(CACHE_PATH, index=False)
+
+    return count
  
 def get_lemma(word):
     try:
@@ -121,102 +148,6 @@ def lemma_level(word):
 
     return max(0, level)
 
-def save_csv(dataset, local_path):
-    dataset.to_csv(local_path, index=False)
-    print(f"Dataset saved locally as {local_path}")
-
-
-# --- Load the dataset ---
-def load_dataset():
-    """
-    Download and load the unigram frequency dataset
-    If already saved locally, load from file instead.
-    """
-    url = "https://norvig.com/ngrams/count_1w.txt"
-    local_path = "dataset/word_freq.csv"
-    print(os.getcwd())
-    if not os.path.exists(local_path):
-        print("Downloading dataset...")
-        df = pd.read_csv(
-            url,
-            sep="\t",          # words and counts are separated by tabs
-            names=["word", "count"],
-            header=None,
-            engine="python"
-        )
-        # Save locally for faster reuse
-        save_csv(df,local_path)
-    else:
-        print("Loading dataset from local file...")
-        df = pd.read_csv(local_path)
-
-    return df
-
-
-# --- Inspect the dataset ---
-def inspect_dataset(df):
-    """
-    Print key information about the dataset for analysis.
-    """
-    print("\n--- Dataset Overview ---")
-    print(df.head(10))
-    print(f"\nTotal words in dataset: {len(df)}")
-    print("\nDataset info:")
-    print(df.info())
-
-
-# --- Preprocessing  ---
-def preprocess_dataset(df):
-   
-    print("\n--- Preprocessing Dataset ---")
-    # Keep only top 10,000 most frequent words
-    df = df.nlargest(10000, "count")
-
-    # lowercase normalization 
-    df["word"] = df["word"].str.lower()
-
-    # drop empty sampes
-    df = df.dropna(subset=["word", "count"])
-
-    #keep alphabetic word
-    df = df[df["word"].str.isalpha()]
-
-    print("Preprocessing complete. Sample:")
-    print(df.head(5))
-    return df
-
-# --- Add Features ---
-def feature_engineering(df):
-    """
-    Add features to existing dataset
-    """
-    print("\n--- Adding Features ---")
-
-    df["length"] = df["word"].apply(len)                                            #Length of word
-    df["syllables"] = df["word"].apply(textstat.syllable_count)                     #Number of Syllables in word
-    df["log_freq"] = np.log(df["count"]+1)                                          #logarithm of word count since they vary by orders of magnitude
-
-    """
-    df["morpheme_count"] = df["word"].apply(morpheme_count)                         #Number of Morphemes in word
-    df["phoneme_count"] = df["word"].apply(phonemes_count).astype("Int64")          #Number of Phonemes in word
-    df["lemma_level"] = df["word"].apply(lemma_level).astype("Int64")               #Number of Meanings
-
-
-    # --- Remove NaN values ---
-    df["morpheme_count"] =  df["morpheme_count"].fillna(0)                      
-    df["phoneme_count"] = df["phoneme_count"].fillna(0)                         
-    df["lemma_level"] = df["lemma_level"].fillna(0)   
-    """
-
-    print("\n--- Debugging Feature Columns ---")
-    print(df.isnull().sum())
-           
-
-    print("Feature Enginnering Complete. Sample:")
-    print(df.head(5))
-    return df
-
-
 def cefr_to_difficulty(cefr_level):
     """
     Convert CEFR level to Beginner, Intermediate, Advanced
@@ -233,39 +164,132 @@ def cefr_to_difficulty(cefr_level):
     else:
         return None  # Unknown or not standard level
 
-def label_dataset(df):
-    """
-    Label the dataset with Beginner, Intermediate, Advanced
-    Implement CEFR labelling from https://github.com/openlanguageprofiles/olp-en-cefrj/blob/master/cefrj-vocabulary-profile-1.5.csv
-
-    """
-    print("--- Labelling Data ---")
-
-    # Load CEFR wordlist
-    cefr_df = pd.read_csv("dataset/cefrj-vocabulary-profile-1.5.csv")
-    cefr_df['word'] = cefr_df['headword'].str.lower()
-
-    df = df.merge(cefr_df[['word', 'CEFR']], on='word', how='left')
-    df['difficulty'] = df['CEFR'].apply(cefr_to_difficulty)
+def save_csv(dataset, local_path):
+    dataset.to_csv(local_path, index=False)
+    print(f"Dataset saved locally as {local_path}")
 
 
-    # Use original frequency-based difficulty for missing CEFR labels
-    freq_labels = pd.qcut(df["log_freq"], 3, labels=["Advanced", "Intermediate", "Beginner"])
+def download_frequencies_dataset():
 
-    # Fill difficulty_cefr with freq labels where missing
-    df['difficulty'] = df['difficulty'].combine_first(freq_labels)
-    df.drop(columns=['CEFR'], inplace=True)
+    url = "https://norvig.com/ngrams/count_1w.txt"
+    local_path = "dataset/words_freq.csv"
 
+    # Makes sure directory for the dataset exists and if not creates one
+    os.makedirs(os.path.dirname(local_path), exist_ok=True)
 
-    print("Labelling Complete. Sample:")
-    print(df.head(10))
+    if not os.path.exists(local_path):
+        print(f"\nDownloading dataset from:\n {url}\nSaving to: {local_path}")
+        df = pd.read_csv(
+            url,
+            sep="\t",          # words and counts are separated by tabs
+            names=["word", "count"],
+            header=None,
+            engine="python"
+        ) 
+        df["count"] = df["count"].astype("int64")
+        
+        # Save locally for faster reuse
+        save_csv(df,local_path)
+        print("\nDownload Complete")
+    else:
+        print("\nLoading dataset from local file...")
+        df = pd.read_csv(local_path)
     return df
+
+def download_CEFR_dataset():
+    url = "https://raw.githubusercontent.com/openlanguageprofiles/olp-en-cefrj/master/cefrj-vocabulary-profile-1.5.csv"
+    url2 = "https://raw.githubusercontent.com/openlanguageprofiles/olp-en-cefrj/master/octanove-vocabulary-profile-c1c2-1.0.csv"
+    local_path = "dataset/words_cefr.csv"
+
+    # Makes sure directory for the dataset exists and if not creates one
+    os.makedirs(os.path.dirname(local_path), exist_ok=True)
+
+    if not os.path.exists(local_path):
+        print(f"\nDownloading datasets from:\n {url}\n  {url2}\nSaving to: {local_path}")
+        df1 = pd.read_csv(url, engine="python") 
+        df2 = pd.read_csv(url2, engine="python")
+        df = pd.concat([df1, df2], ignore_index=True)
+        # Save locally for faster reuse
+        save_csv(df,local_path)
+        print("\nDownload Complete")
+    else:
+        print("Loading dataset from local file...")
+        df = pd.read_csv(local_path)
+    return df
+    
+
+# --- Load the dataset ---
+def preprocess_datasets(df, freq):
+
+    # Splits Rows with words with slashes in between
+    df = df.assign(word=df["headword"].str.split(r"\s*/\s*")).explode("word")
+
+    # Makes all words lowercase strings with no spaces
+    df["word"] = df["word"].astype(str).str.strip().str.lower()
+
+    # Removes empty and non alphabetic words
+    df = df[df["word"].ne("") & df["word"].notna() & df["word"].str.isalpha()]
+
+    df = df[["word", "pos", "CEFR"]] 
+    df["difficulty"] = df["CEFR"].apply(cefr_to_difficulty)
+    df = df.drop(columns=["CEFR"])
+
+    df = df.drop_duplicates()
+
+
+    freq['word'] = freq['word'].astype(str).str.strip().str.lower()
+
+    # Makes frequecy dataframe into a dictionary and uses it to create frequency column
+    freqdict = dict(zip(freq["word"], freq["count"]))
+    df["count"] = df["word"].map(freqdict).astype("Int64")
+  
+    df = df.dropna(subset=["word", "pos", "count", "difficulty"])
+
+    return df
+
+def feature_engineering(df):
+    
+    print("\n--- Adding Features ---")
+
+    print("\nAdding length feature")
+    df["length"] = df["word"].apply(len).astype("Int64")  
+
+    print("\nAdding syllables feature")
+    df["syllable_count"] = df["word"].apply(textstat.syllable_count).astype("Int64")   
+
+    print("\nAdding morphemes feature")
+    df["morpheme_count"] = df["word"].apply(morpheme_count).astype("Int64") 
+
+    print("\nAdding phonemes feature")
+    df["phoneme_count"] = df["word"].apply(phonemes_count).astype("Int64")  
+
+    print("\nAdding lemma_level feature")
+    df["lemma_level"] = df["word"].apply(lemma_level).astype("Int64")   
+
+    print("\nAll Features Added")
+
+    return df
+
+
+    
+# --- Inspect the dataset ---
+def inspect_dataset(df):
+    """
+    Print key information about the dataset for analysis.
+    """
+    print("\n--- Dataset Overview ---")
+    print(df.head(10))
+    print(f"\nTotal words in dataset: {len(df)}")
+    print("\nDataset info:")
+    print(df.info())
 
 
 # --- Split Data ---
 def split_data(df, test_size):
     
     # Separate features and labels
+    df = pd.get_dummies(df, columns=["pos"], prefix="pos")
+
     X = df.drop(columns=["word", "difficulty"])   # drop non-numeric & target
     y = df["difficulty"].astype("category").cat.codes # Convert categorical labels to numeric: Beginner = 0, Intermediate = 1, Advanced = 2
     
@@ -451,11 +475,11 @@ def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y
 def main():
     print(os.getcwd())
     if not os.path.exists("dataset/preprocessed.csv"):
-        df = load_dataset()
-        inspect_dataset(df)
-        df = preprocess_dataset(df)
+        freq = download_frequencies_dataset()
+        cefr = download_CEFR_dataset()
+        df = preprocess_datasets(cefr, freq)
         df = feature_engineering(df)
-        df = label_dataset(df)
+        inspect_dataset(df)
         df = ensure_category_order(df)
         show_class_distribution(df, "After labelling")
         save_csv(df, "dataset/preprocessed.csv")
