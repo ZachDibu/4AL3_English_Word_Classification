@@ -272,9 +272,7 @@ def split_data(df, test_size):
     #print(df.isnull().sum())
 
     # Split
-    X_train, X_val, y_train, y_val = train_test_split(
-    X, y, test_size=test_size, random_state=random_seed, stratify=y
-)
+    X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=test_size, random_state=random_seed, stratify=y)
 
 
 

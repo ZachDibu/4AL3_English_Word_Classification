@@ -24,11 +24,11 @@
 %
 % and set <dim> to something 5cm or larger.
 
-\title{Group 72 Progress Report: Predicting English Word Difficulty Using Word Frequency and Linguistic Features}
+\title{Group 72 Progress Report:\\English Word Difficulty Classification}
 
 
-\author{Yunkai Li \and Zachary DiBussolo \and Prit Raj \\
-  \texttt{\{liyy12,dibussz,rajp1\}@mcmaster.ca}}
+\author{Zachary DiBussolo, Second Author, Third Author \\
+  \texttt{\{dibussoz,macid2,macid3\}@mcmaster.ca} }
 
 %\author{
 %  \textbf{First Author\textsuperscript{1}},
@@ -162,7 +162,7 @@ You can use the command \verb|\citealp| (alternative cite without parentheses) t
 
 \subsection{References}
 
-\nocite{Ando2005,andrew2007scalable,rasooli-tetrault-2015}
+\nocite{alfter-volodina-2018-towards,Chen2023,DBLP:journals/corr/abs-2102-08773,Lagutina2023,Peng2023}
 
 Many websites where you can find academic papers also allow you to export a bib file for citation or bib formatted entry. Copy this into the \texttt{custom.bib} and you will be able to cite the paper in the \LaTeX{}. You can remove the example entries.
 
@@ -186,18 +186,24 @@ This an example cross-reference to Equation~\ref{eq:example}. You can also write
 
 Write in this section a few sentences describing the contributions of each team member. What did each member work on? Refer to item 7.
 
+\textbf{Zachary DiBussolo:}
+
+Completed Sections 1 (Introduction), 2 (Related Work), and 3 (Dataset) of the report. Developed the data handling and preprocessing pipeline, including the \texttt{print\_system\_info()}, \texttt{save\_csv()}, \texttt{load\_dataset()}, \texttt{inspect\_dataset()}, \texttt{preprocess\_dataset()}, and \texttt{feature\_engineering()} functions. Implemented the labeling and splitting modules (\texttt{cefr\_to\_difficulty()}, \texttt{label\_dataset()}, \texttt{split\_data()}) and designed the core neural model \texttt{SimpleFF}. Wrote the training and evaluation components (\texttt{calculate\_full\_loss()}, \texttt{calculate\_accuracy()}, \texttt{train\_with\_minibatch()}) and integrated them into the main workflow for data loading, model training, and visualization of loss and accuracy trends.
+
+\medskip
+\textbf{[Teammate Name 2]:}
+[Describe contributions here — for example, handled model experimentation, additional data analysis, or literature review.]
+
+\medskip
+\textbf{[Teammate Name 3]:}
+[Describe contributions here — for example, worked on system design, report formatting, or evaluation metrics.]
+
+
 % Bibliography entries for the entire Anthology, followed by custom entries
 %\bibliography{custom,anthology-overleaf-1,anthology-overleaf-2}
 
 % Custom bibliography entries only
 \bibliography{custom}
-
-[1] D. Alfter and E. Volodina, “Towards single word lexical complexity prediction,” ACL Anthology, https://aclanthology.org/W18-0508/ (accessed Nov. 8, 2025). 
-[2] Y. W. Miao Peng1, “English word difficulty classifier based on random forest model,” Academic Journal of Computing & Information Science, https://francis-press.com/papers/10836 (accessed Nov. 8, 2025). 
-[3] N. S. Lagutina, K. V. Lagutina, A. M. Brederman, and N. N. Kasatkina, “Text classification by CEFR levels using machine learning methods and Bert Language model – DOAJ,” Моделирование и анализ информационных систем, https://doaj.org/article/0630fcb87b684542bfac78f44821aeb3 (accessed Nov. 8, 2025). 
-[4] M. Shardlow, R. Evans, and M. Zampieri, “Predicting lexical complexity in English texts: The complex 2.0 dataset,” arXiv.org, https://arxiv.org/abs/2102.08773 (accessed Nov. 8, 2025). 
-[5] L.-C. Chen, K.-H. Chang, S.-C. Yang, and S.-C. Chen, “A corpus-based word classification method for detecting difficulty level of English proficiency tests – doaj,” Applied Sciences, https://doaj.org/article/debd1811434a4cb392169ec52889c417 (accessed Nov. 8, 2025). 
-
 
 % \appendix
 
