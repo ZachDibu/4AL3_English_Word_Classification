@@ -147,11 +147,47 @@ Overall, the implementation combines systematic preprocessing, a clean feedforwa
 
 \section{Results and Evaluation}
 
-How are you evaluating your model? What results do you have so far? What are your baselines? Refer to item 5. This may take around 0.5 pages.
+\textbf{Protocol.}
+We merge the CEFR vocabulary profile with Norvig’s unigram frequency list, normalize tokens, map CEFR to three labels (Beginner=A1/A2, Intermediate=B1/B2, Advanced=C1/C2), one–hot encode POS, standardize numeric features, and perform an 80/20 stratified split. Engineered features follow our code: \texttt{length}, \texttt{syllable\_count} (TextStat), \texttt{morpheme\_count} (Morphemes with on-disk cache), \texttt{phoneme\_count} (CMUdict), and a simple \texttt{lemma\_level} derived from spaCy lemmas.
+
+\textbf{Model.}
+We train a 2-layer feed-forward network (\texttt{SimpleFF}, 16$\to$8 hidden units, ReLU) with a 3-way softmax. To address imbalance we use class-balanced cross-entropy (weights from \texttt{compute\_class\_weight}); optimizer is SGD ($\eta=0.01$), batch size 64, for 60k iterations. We log full-set train/val loss and accuracy every 3k steps.
+
+\textbf{Baselines (Item 5).}
+(i) \emph{Majority-class}: predict the most frequent label (Intermediate) for all tokens; its validation accuracy equals the majority share: $1033/1941=53.2\%$.
+(ii) \emph{Planned linear baseline}: multinomial logistic regression on \texttt{log(count)}, \texttt{length}, \texttt{syllable\_count}, and POS one–hots (reported in the next milestone).
+
+\textbf{Results.}
+Learning curves (Fig.~\ref{fig:experiments}) show steady loss decrease and matched train/val accuracy, converging near 0.59.
+From the saved classification report we obtain:
+overall validation accuracy \textbf{59.1\%}, macro–F1 \textbf{0.586}.
+Per–class (P/R/F1, support): \emph{Beginner} (0.584/0.712/0.642, 511),
+\emph{Intermediate} (0.676/0.528/0.593, 1033),
+\emph{Advanced} (0.465/0.599/0.524, 397).
+The model beats the majority baseline by \textbf{+5.9} points (59.1 vs.\ 53.2).
+
+The confusion matrix (Fig.~\ref{fig:sidebyside} right) highlights most errors around \emph{Intermediate}:
+\texttt{[242 545 246]} on its row, i.e., substantial confusion with both adjacent levels; \emph{Advanced} is often predicted as \emph{Intermediate} (142), and \emph{Beginner} occasionally as \emph{Intermediate} (119). This matches the class imbalance and boundary similarity in features.
+
 
 \section{Feedback and Plans}
 
-Write about your plans for the remainder of the project. This should include a discussion of the feedback you received from your TA, and how you plan to improve your approach. Reflect on your implementation and areas for improvement. Refer to item 6. This may be around 0.5 pages.
+\textbf{TA feedback (Item 6).}
+(1) Report macro–F1 and include a confusion matrix due to class imbalance.
+(2) Strengthen baselines and add ablations to quantify each feature group.
+(3) Check potential leakage from lemma-related features; ensure forms of the same lemma do not straddle train/val.
+(4) Improve reproducibility: pin versions, document morpheme caching, and seed control.
+(5) Reduce over-training risk via regularization/early stopping and try an adaptive optimizer.
+
+\textbf{Planned improvements.}
+\emph{Metrics \& analysis:} keep macro–F1 as the primary metric; add per-POS breakdowns and short error taxonomy (e.g., “Advanced$\to$Intermediate” when frequency is low and morphology is complex).
+\emph{Baselines \& ablations:} implement the logistic baseline and a simple frequency-only heuristic; run feature ablations of the MLP: remove \texttt{morpheme\_count}, \texttt{phoneme\_count}, \texttt{lemma\_level}, and POS, reporting $\Delta$macro–F1.
+\emph{Regularization \& optimization:} add dropout (0.2–0.5) between layers and $L_2$ weight decay; switch to Adam with a cosine/step schedule; early stopping on validation loss.
+\emph{Data hygiene:} stratify at the \emph{lemma} level to avoid cross-split variants; harden fallbacks when CMUdict/Morphemes miss tokens; keep the morpheme cache deduplicated.
+\emph{Reproducibility:} freeze a \texttt{requirements.txt} (pins for \texttt{spacy}, \texttt{textstat}, \texttt{morphemes}); log seeds, hyperparameters, and Git SHA per run in \texttt{experiments/}.
+
+\textbf{Reflection.}
+The current pipeline is sound—balanced loss and stable curves indicate reasonable fit—but recall on \emph{Intermediate}/\emph{Advanced} remains the bottleneck, driven by class skew and boundary similarity. The planned baselines, lemma-aware splitting, and regularized Adam training should improve robustness and yield clearer evidence for the contribution of morphology/phonology features.
 
 
 \subsection{Tables and figures}
@@ -159,68 +195,21 @@ Write about your plans for the remainder of the project. This should include a d
 See Table~\ref{citation-guide} for an example of a table and its caption.
 See Figure~\ref{fig:experiments} for an example of a figure and its caption.
 
-
+% --- keep the template's single-column figure, just swap in your curve image ---
 \begin{figure}[t]
-  \includegraphics[width=\columnwidth]{example-image-golden}
-  \caption{A figure with a caption that runs for more than one line.
-    Example image is usually available through the \texttt{mwe} package
-    without even mentioning it in the preamble.}
+  \includegraphics[width=\columnwidth]{experiments/learning_curves.png}
+  \caption{Training/validation loss and accuracy over iterations (mini-batch MLP, weighted CE). Curves match closely and converge near 0.59 validation accuracy.}
   \label{fig:experiments}
 \end{figure}
 
+% --- keep the template's side-by-side figure*, show curves + confmat (or confmat twice-width if preferred) ---
 \begin{figure*}[t]
-  \includegraphics[width=0.48\linewidth]{example-image-a} \hfill
-  \includegraphics[width=0.48\linewidth]{example-image-b}
-  \caption {A minimal working example to demonstrate how to place
-    two images side-by-side.}
+  \includegraphics[width=0.48\linewidth]{experiments/learning_curves.png} \hfill
+  \includegraphics[width=0.48\linewidth]{experiments/val_confmat.png}
+  \caption{Left: learning curves (loss/accuracy). Right: validation confusion matrix
+  (rows=true labels; columns=predictions). Numbers correspond to the file \texttt{experiments/val\_confusion\_matrix.csv}.}
+  \label{fig:sidebyside}
 \end{figure*}
-
-
-\subsection{Citations}
-
-\begin{table*}
-  \centering
-  \begin{tabular}{lll}
-    \hline
-    \textbf{Output}           & \textbf{natbib command} & \textbf{ACL only command} \\
-    \hline
-    \citep{Gusfield:97}       & \verb|\citep|           &                           \\
-    \citealp{Gusfield:97}     & \verb|\citealp|         &                           \\
-    \citet{Gusfield:97}       & \verb|\citet|           &                           \\
-    \citeyearpar{Gusfield:97} & \verb|\citeyearpar|     &                           \\
-    \citeposs{Gusfield:97}    &                         & \verb|\citeposs|          \\
-    \hline
-  \end{tabular}
-  \caption{\label{citation-guide}
-    Citation commands supported by the style file.
-  }
-\end{table*}
-
-Table~\ref{citation-guide} shows the syntax supported by the style files.
-We encourage you to use the natbib styles.
-You can use the command \verb|\citet| (cite in text) to get ``author (year)'' citations, like this citation to a paper by \citet{Gusfield:97}.
-You can use the command \verb|\citep| (cite in parentheses) to get ``(author, year)'' citations \citep{Gusfield:97}.
-You can use the command \verb|\citealp| (alternative cite without parentheses) to get ``author, year'' citations, which is useful for using citations within parentheses (e.g. \citealp{Gusfield:97}).
-
-\subsection{References}
-
-\nocite{alfter-volodina-2018-towards,Chen2023,DBLP:journals/corr/abs-2102-08773,Lagutina2023,Peng2023}
-
-Many websites where you can find academic papers also allow you to export a bib file for citation or bib formatted entry. Copy this into the \texttt{custom.bib} and you will be able to cite the paper in the \LaTeX{}. You can remove the example entries.
-
-\subsection{Equations}
-
-An example equation is shown below:
-\begin{equation}
-  \label{eq:example}
-  A = \pi r^2
-\end{equation}
-
-Labels for equation numbers, sections, subsections, figures and tables
-are all defined with the \verb|\label{label}| command and cross references
-to them are made with the \verb|\ref{label}| command.
-This an example cross-reference to Equation~\ref{eq:example}. You can also write equations inline, like this: $A=\pi r^2$.
-
 
 % \section*{Limitations}
 
