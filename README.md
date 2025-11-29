@@ -8,10 +8,8 @@
    ```bash
    pip install numpy pandas matplotlib seaborn scikit-learn torch psutil textstat morphemes spacy
 
-
 3. Run the main script:
     python main.py
-
 
 Output and results (such as performance metrics or visualizations) will be displayed or saved automatically to the experiments folder.
 
