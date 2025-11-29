@@ -23,7 +23,7 @@ import torch.optim as optim
 # Scikit-learn imports
 from sklearn.preprocessing import MinMaxScaler, StandardScaler
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score, recall_score, precision_score
+from sklearn.metrics import accuracy_score, recall_score, precision_score, f1_score
 from sklearn.utils import shuffle
 from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.utils.class_weight import compute_class_weight
@@ -322,9 +322,9 @@ def split_data(X, y, test_size=0.1, val_size=0.1, random_state=42 ):
     print(f"Training features shape: {X_train_t.shape}")
     print(f"Training target shape: {y_train_t.shape}")
     print(f"Validation features shape: {X_val_t.shape}")
-    print(f"Validation target shape: {y_val_t.shape}\n")
+    print(f"Validation target shape: {y_val_t.shape}")
     print(f"Test features shape: {X_test_t.shape}")
-    print(f"Test target shape: {y_test_t.shape}\n")
+    print(f"Test target shape: {y_test_t.shape}")
 
     return X_train_t, X_val_t, X_test_t, y_train_t, y_val_t, y_test_t
 
@@ -471,35 +471,28 @@ def plot_confmat(cm, title='Confusion Matrix (Validation)', out_path=None):
     plt.show()
 
 
+# --- Baseline Models ---
+# --- Majority Baseline ---
+def majority_baseline(X_train, X_val, X_test, y_train, y_val, y_test):
+    # Find most frequent label in train set
+    values, counts = y_train.unique(return_counts=True)
+    majority_label = values[counts.argmax()].item() #most frequent label
 
-# --- Main Execution ---
-def main():
-    # --- Preprocessing, Labelling, and Loading Dataset ---
-    print(os.getcwd())
-    if not os.path.exists("dataset/preprocessed.csv"):
-        freq = download_frequencies_dataset()
-        cefr = download_CEFR_dataset()
-        df = preprocess_datasets(cefr, freq)
-        df = feature_engineering(df)
-        inspect_dataset(df)
-        df = ensure_category_order(df)
-        show_class_distribution(df, "After labelling")
-        save_csv(df, "dataset/preprocessed.csv")
-    else:
-        print("Loading dataset from local file...")
-        df = pd.read_csv("dataset/preprocessed.csv")
-        df = ensure_category_order(df)
-        print("Loading Complete. Sample:")
-        print(df.head(5))
-        show_class_distribution(df, "Loaded cache")
+    # Predict most frequent labe;
+    preds = torch.full_like(y_test, majority_label) #new tensor with same size as y_test but filled with majority label
+    
+    accuracy = (preds == y_test).float().mean().item()
+    print(f"Majority Baseline Test Accuracy = {accuracy*100:.2f}%")
+    return accuracy
 
-    print("--- Splitting Data ---")
-    X, y = separate_data(df)
-    X_train, X_val, X_test, y_train, y_val, y_test = split_data(X, y, 0.1, 0.1, random_seed)
+    
 
+
+
+def simpleFeedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test):
     # --- Hyperparameters for Mini-Batch Model ---
     LEARNING_RATE_MB = 0.01
-    NUM_EPOCHS_MB = 100
+    NUM_EPOCHS_MB = 150
     BATCH_SIZE_MB = 64
 
     epochs = range(0,NUM_EPOCHS_MB)
@@ -522,11 +515,9 @@ def main():
     test_acc = calculate_accuracy(model_mb, X_test, y_test)
 
 
-    
-
     # --- Display Mini-Batch Results ---
     print("\n --- Plotting Minibatch model results ---")
-    print(f"Hyperparameters:\t Learning Rate = {LEARNING_RATE_MB}\t Batch Size = {BATCH_SIZE_MB}")
+    print(f"Hyperparameters:\t Learning Rate = {LEARNING_RATE_MB}\t Batch Size = {BATCH_SIZE_MB}\t # Epochs = {NUM_EPOCHS_MB}")
     print(f"Training Loss = {train_losses_mb[-1]:.4f} | Acc = {train_accs_mb[-1]*100:.2f}%")
     print(f"Validation Loss = {val_losses_mb[-1]:.4f} | Acc = {val_accs_mb[-1]*100:.2f}%")
     print(f"Test Loss = {test_loss:.4f} | Acc = {test_acc*100:.2f}%")
@@ -564,6 +555,40 @@ def main():
     print("[Saved] experiments/val_confusion_matrix.csv")
 
     plot_confmat(val_cm, title='Confusion Matrix (Validation)', out_path="experiments/val_confmat.png")
+
+
+# --- Main Execution ---
+def main():
+    # --- Preprocessing, Labelling, and Loading Dataset ---
+    print(os.getcwd())
+    if not os.path.exists("dataset/preprocessed.csv"):
+        freq = download_frequencies_dataset()
+        cefr = download_CEFR_dataset()
+        df = preprocess_datasets(cefr, freq)
+        df = feature_engineering(df)
+        inspect_dataset(df)
+        df = ensure_category_order(df)
+        show_class_distribution(df, "After labelling")
+        save_csv(df, "dataset/preprocessed.csv")
+    else:
+        print("Loading dataset from local file...")
+        df = pd.read_csv("dataset/preprocessed.csv")
+        df = ensure_category_order(df)
+        print("Loading Complete. Sample:")
+        print(df.head(5))
+        show_class_distribution(df, "Loaded cache")
+
+    # Separate Features and labels
+    X, y = separate_data(df)
+
+    print("--- Splitting Data ---")
+    X_train, X_val, X_test, y_train, y_val, y_test = split_data(X, y, 0.1, 0.1, random_seed)
+
+    majority_acc = majority_baseline(X_train, X_val, X_test, y_train, y_val, y_test)
+    simpleFeedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test)
+
+
+    
 
 
 

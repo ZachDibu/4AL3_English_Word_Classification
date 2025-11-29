@@ -1,9 +1,9 @@
               precision    recall  f1-score   support
 
-    Beginner      0.553     0.576     0.564       255
-Intermediate      0.626     0.398     0.487       517
-    Advanced      0.367     0.693     0.480       199
+    Beginner      0.556     0.643     0.596       255
+Intermediate      0.664     0.333     0.443       517
+    Advanced      0.369     0.774     0.500       199
 
-    accuracy                          0.506       971
-   macro avg      0.515     0.556     0.510       971
-weighted avg      0.554     0.506     0.506       971
+    accuracy                          0.505       971
+   macro avg      0.530     0.583     0.513       971
+weighted avg      0.575     0.505     0.495       971
