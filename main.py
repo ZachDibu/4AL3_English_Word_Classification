@@ -69,7 +69,7 @@ def print_system_info():
 
 print_system_info()
 
-# --- Set a random seed for reproducibility ---
+                                # --- Set a random seed for reproducibility ---
 random_seed = 42
 torch.manual_seed(random_seed)
 np.random.seed(random_seed)
@@ -93,7 +93,7 @@ def inspect_dataset(df):
     print(df.info())
 
 
-# --- Download the English Word Frequency Distribution Dataset ---
+                        # --- Download the English Word Frequency Distribution Dataset ---
 def download_frequencies_dataset():
 
     url = "https://norvig.com/ngrams/count_1w.txt"
@@ -122,7 +122,7 @@ def download_frequencies_dataset():
     return df
 
 
-# --- Download the English Word CEFR Dataset ---
+                                # --- Download the English Word CEFR Dataset ---
 def download_CEFR_dataset():
     url = "https://raw.githubusercontent.com/openlanguageprofiles/olp-en-cefrj/master/cefrj-vocabulary-profile-1.5.csv"
     url2 = "https://raw.githubusercontent.com/openlanguageprofiles/olp-en-cefrj/master/octanove-vocabulary-profile-c1c2-1.0.csv"
@@ -145,7 +145,7 @@ def download_CEFR_dataset():
     return df
 
 
-# --- Save dataset as a csv file
+                                        # --- Save dataset as a csv file
 def save_csv(dataset, local_path):
     dataset.to_csv(local_path, index=False)
     print(f"Dataset saved locally as {local_path}")
@@ -161,7 +161,7 @@ else:
     morpheme_cache = pd.DataFrame(columns=["word", "morpheme_count"])
     morpheme_cache_dict = {}
 
-# --- Functions for Adding phoneme, morpheme, and lemma-level features ---
+                    # --- Functions for Adding phoneme, morpheme, and lemma-level features ---
 def phonemes_count(word):
     try:
         return len(d[word][0])
@@ -214,7 +214,7 @@ def lemma_level(word):
 
     return max(0, level)
 
-# --- Dictionary to convert CEFR to 3 categories of Difficulty ---
+                        # --- Dictionary to convert CEFR to 3 categories of Difficulty ---
 def cefr_to_difficulty(cefr_level):
     """
     Convert CEFR level to Beginner, Intermediate, Advanced
@@ -232,7 +232,7 @@ def cefr_to_difficulty(cefr_level):
         return None  # Unknown or not standard level
 
 
-# --- Load the dataset ---
+                                        # --- Load the dataset ---
 def preprocess_datasets(df, freq):
 
     # Splits Rows with words with slashes in between
@@ -268,6 +268,9 @@ def feature_engineering(df):
     print("\nAdding length feature")
     df["length"] = df["word"].apply(len).astype("Int64")  
 
+    print("\nAdding log_freq feature")
+    df["log_freq"] = np.log10(df['count'])
+
     print("\nAdding syllables feature")
     df["syllable_count"] = df["word"].apply(textstat.syllable_count).astype("Int64")   
 
@@ -286,7 +289,7 @@ def feature_engineering(df):
 
 
 
-# --- Split Data ---
+                                                    # --- Split Data ---
 def separate_data(df):
     # Separate features and labels
     df = pd.get_dummies(df, columns=["pos"], prefix="pos")
@@ -294,7 +297,10 @@ def separate_data(df):
     X = df.drop(columns=["word", "difficulty"])   # drop non-numeric & target
     y = df["difficulty"].astype("category").cat.codes # Convert categorical labels to numeric: Beginner = 0, Intermediate = 1, Advanced = 2
 
-    return X, y
+    # Don't want the raw count column while training since it varies a lot. However, we may still need it so make new X without count column
+    X_no_count = df.drop(columns=["word", "difficulty", "count"])   
+
+    return X, X_no_count, y
 
 def split_data(X, y, test_size=0.1, val_size=0.1, random_state=42 ):
 
@@ -330,7 +336,7 @@ def split_data(X, y, test_size=0.1, val_size=0.1, random_state=42 ):
 
 
 
-# --- Model Definition ---
+                                            # --- Model Definition ---
 class SimpleFF(nn.Module):
     def __init__(self, input_size, hidden1_size, hidden2_size, output_size):
         super(SimpleFF, self).__init__()
@@ -352,7 +358,7 @@ class SimpleFF(nn.Module):
         return x
     
 
-# --- Helper Functions for calculating loss and accuracy during training ---
+                # --- Helper Functions for calculating loss and accuracy during training ---
 def calculate_full_loss(model, criterion, X, y):
     """Helper function to calculate loss over an entire dataset."""
     model.eval() # Set model to evaluation mode
@@ -412,7 +418,7 @@ def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y
 
     return train_losses, val_losses, train_accs, val_accs, model # Return the final model
 
-# --- Functions for making Confusion matrix
+                                # --- Functions for making Confusion matrix
 def ensure_category_order(df):
     df['difficulty'] = pd.Categorical(df['difficulty'],
                                       categories=DIFF_ORDER,
@@ -471,7 +477,7 @@ def plot_confmat(cm, title='Confusion Matrix (Validation)', out_path=None):
     plt.show()
 
 
-# --- Baseline Models ---
+                                            # --- Baseline Models ---
 # --- Majority Baseline ---
 def majority_baseline(X_train, X_val, X_test, y_train, y_val, y_test):
     # Find most frequent label in train set
@@ -484,6 +490,21 @@ def majority_baseline(X_train, X_val, X_test, y_train, y_val, y_test):
     accuracy = (preds == y_test).float().mean().item()
     print(f"Majority Baseline Test Accuracy = {accuracy*100:.2f}%")
     return accuracy
+
+# --- Frequency Baseline ---
+class FrequencyBaseline(nn.Module):
+    def __init__(self, num_classes):
+        super(FrequencyBaseline, self).__init__()
+        #Define Layers
+        self.linear = nn.Linear(1,num_classes)
+
+    def forward(self, x):
+        return self.linear(x)   # x is shape [batch, 1]
+
+
+def frequency_baseline(X_train, X_val, X_test, y_train, y_val, y_test):
+    model_freq = FrequencyBaseline(1)
+    #X_train = X_train['log_freq']
 
     
 
@@ -579,10 +600,14 @@ def main():
         show_class_distribution(df, "Loaded cache")
 
     # Separate Features and labels
-    X, y = separate_data(df)
+    X, X_no_count, y = separate_data(df)
+    
+    
+    
 
+    # Split Data into Train, Validation and Test Sets
     print("--- Splitting Data ---")
-    X_train, X_val, X_test, y_train, y_val, y_test = split_data(X, y, 0.1, 0.1, random_seed)
+    X_train, X_val, X_test, y_train, y_val, y_test = split_data(X_no_count, y, 0.1, 0.1, random_seed)
 
     majority_acc = majority_baseline(X_train, X_val, X_test, y_train, y_val, y_test)
     simpleFeedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test)
