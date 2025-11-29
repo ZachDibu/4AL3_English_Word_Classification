@@ -69,6 +69,11 @@ def print_system_info():
 
 print_system_info()
 
+
+
+
+
+
                                 # --- Set a random seed for reproducibility ---
 random_seed = 42
 torch.manual_seed(random_seed)
@@ -91,6 +96,11 @@ def inspect_dataset(df):
     print(f"\nTotal words in dataset: {len(df)}")
     print("\nDataset info:")
     print(df.info())
+
+
+
+
+
 
 
                         # --- Download the English Word Frequency Distribution Dataset ---
@@ -122,6 +132,10 @@ def download_frequencies_dataset():
     return df
 
 
+
+
+
+
                                 # --- Download the English Word CEFR Dataset ---
 def download_CEFR_dataset():
     url = "https://raw.githubusercontent.com/openlanguageprofiles/olp-en-cefrj/master/cefrj-vocabulary-profile-1.5.csv"
@@ -145,6 +159,10 @@ def download_CEFR_dataset():
     return df
 
 
+
+
+
+
                                         # --- Save dataset as a csv file
 def save_csv(dataset, local_path):
     dataset.to_csv(local_path, index=False)
@@ -160,6 +178,11 @@ if os.path.exists(CACHE_PATH):
 else:
     morpheme_cache = pd.DataFrame(columns=["word", "morpheme_count"])
     morpheme_cache_dict = {}
+
+
+
+
+
 
                     # --- Functions for Adding phoneme, morpheme, and lemma-level features ---
 def phonemes_count(word):
@@ -214,6 +237,11 @@ def lemma_level(word):
 
     return max(0, level)
 
+
+
+
+
+
                         # --- Dictionary to convert CEFR to 3 categories of Difficulty ---
 def cefr_to_difficulty(cefr_level):
     """
@@ -230,6 +258,10 @@ def cefr_to_difficulty(cefr_level):
         return 'Advanced'
     else:
         return None  # Unknown or not standard level
+
+
+
+
 
 
                                         # --- Load the dataset ---
@@ -261,6 +293,11 @@ def preprocess_datasets(df, freq):
 
     return df
 
+
+
+
+                                        # --- Add Features ---
+
 def feature_engineering(df):
     
     print("\n--- Adding Features ---")
@@ -289,6 +326,9 @@ def feature_engineering(df):
 
 
 
+
+
+
                                                     # --- Split Data ---
 def separate_data(df):
     # Separate features and labels
@@ -303,7 +343,6 @@ def separate_data(df):
     return X, X_no_count, y
 
 def split_data(X, y, test_size=0.1, val_size=0.1, random_state=42 ):
-
     # remove test set
     X_temp, X_test, y_temp, y_test = train_test_split(X, y, test_size=test_size, random_state=random_state, stratify=y)
     # Split temp into train+val where val has val_size/(1-test_size) of original
@@ -336,6 +375,10 @@ def split_data(X, y, test_size=0.1, val_size=0.1, random_state=42 ):
 
 
 
+
+
+
+
                                             # --- Model Definition ---
 class SimpleFF(nn.Module):
     def __init__(self, input_size, hidden1_size, hidden2_size, output_size):
@@ -358,6 +401,10 @@ class SimpleFF(nn.Module):
         return x
     
 
+
+
+
+
                 # --- Helper Functions for calculating loss and accuracy during training ---
 def calculate_full_loss(model, criterion, X, y):
     """Helper function to calculate loss over an entire dataset."""
@@ -378,6 +425,11 @@ def calculate_accuracy(model, X, y):
     model.train() #return to training mode
 
     return accuracy
+
+
+
+
+
 
 # --- function to train model with minibatch for a number of iterations and recording output every num_iterations/10 of the time ---
 def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y_val, num_epochs, batch_size):    
@@ -417,6 +469,11 @@ def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y
 
 
     return train_losses, val_losses, train_accs, val_accs, model # Return the final model
+
+
+
+
+
 
                                 # --- Functions for making Confusion matrix
 def ensure_category_order(df):
@@ -477,6 +534,9 @@ def plot_confmat(cm, title='Confusion Matrix (Validation)', out_path=None):
     plt.show()
 
 
+
+
+
                                             # --- Baseline Models ---
 # --- Majority Baseline ---
 def majority_baseline(X_train, X_val, X_test, y_train, y_val, y_test):
@@ -503,13 +563,48 @@ class FrequencyBaseline(nn.Module):
 
 
 def frequency_baseline(X_train, X_val, X_test, y_train, y_val, y_test):
-    model_freq = FrequencyBaseline(1)
-    #X_train = X_train['log_freq']
+    # log_freq is column index 2
+    X_train_freq = X_train[:, 1].unsqueeze(1)
+    X_val_freq = X_val[:, 1].unsqueeze(1)
+    X_test_freq = X_test[:, 1].unsqueeze(1)
+
+
+    LEARNING_RATE_FREQ = 0.01
+    NUM_EPOCHS_FREQ = 150
+    BATCH_SIZE_FREQ = 64
+
+    epochs = range(0,NUM_EPOCHS_FREQ)
+
+    # --- Define Mini-Batch Model ---
+    model_freq = FrequencyBaseline(3)
+    criterion_mb = make_weighted_ce(y_train, n_classes=3)  # weighted CE for imbalance
+    optimizer_mb = torch.optim.SGD(model_freq.parameters(), lr=LEARNING_RATE_FREQ)
+
+    # --- Train Mini-Batch Mode
+    print(" --- Training Frequency Baseline Model ---")
+    train_losses_mb, val_losses_mb, train_accs_mb, val_accs_mb, model_mb = train_with_minibatch(
+        model_freq, criterion_mb, optimizer_mb,
+        X_train_freq, y_train, X_val_freq, y_val,
+        NUM_EPOCHS_FREQ, BATCH_SIZE_FREQ
+    )
+
+    # --- Calculate Loss and Accuracy on Test Set ---
+    test_loss = calculate_full_loss(model_mb,criterion_mb, X_test_freq, y_test)
+    test_acc = calculate_accuracy(model_mb, X_test_freq, y_test)
+
+    # --- Display Mini-Batch Results ---
+    print("\n --- Plotting Frequency Baseline model results ---")
+    print(f"Hyperparameters:\t Learning Rate = {LEARNING_RATE_FREQ}\t Batch Size = {BATCH_SIZE_FREQ}\t # Epochs = {NUM_EPOCHS_FREQ}")
+    print(f"Training Loss = {train_losses_mb[-1]:.4f} | Acc = {train_accs_mb[-1]*100:.2f}%")
+    print(f"Validation Loss = {val_losses_mb[-1]:.4f} | Acc = {val_accs_mb[-1]*100:.2f}%")
+    print(f"Test Loss = {test_loss:.4f} | Acc = {test_acc*100:.2f}%\n\n\n")
+
+    return test_loss, test_acc
 
     
 
 
-
+                                # --- Run the Simple Feed Forward Model ---
 def simpleFeedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test):
     # --- Hyperparameters for Mini-Batch Model ---
     LEARNING_RATE_MB = 0.01
@@ -578,7 +673,9 @@ def simpleFeedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test):
     plot_confmat(val_cm, title='Confusion Matrix (Validation)', out_path="experiments/val_confmat.png")
 
 
-# --- Main Execution ---
+
+
+# -                                                 -- Main Execution ---
 def main():
     # --- Preprocessing, Labelling, and Loading Dataset ---
     print(os.getcwd())
@@ -602,20 +699,16 @@ def main():
     # Separate Features and labels
     X, X_no_count, y = separate_data(df)
     
-    
-    
-
     # Split Data into Train, Validation and Test Sets
     print("--- Splitting Data ---")
     X_train, X_val, X_test, y_train, y_val, y_test = split_data(X_no_count, y, 0.1, 0.1, random_seed)
 
-    majority_acc = majority_baseline(X_train, X_val, X_test, y_train, y_val, y_test)
+    majority_acc = majority_baseline(X_train, X_val, X_test, y_train, y_val, y_test) #Run majority Baseline
+    test_loss_freq, test_acc_freq = frequency_baseline(X_train, X_val, X_test, y_train, y_val, y_test) #Run frequency Baseline
+
     simpleFeedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test)
 
 
     
-
-
-
 if __name__ == "__main__":
     main()
