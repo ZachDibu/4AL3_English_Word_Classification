@@ -374,52 +374,43 @@ def calculate_accuracy(model, X, y):
     return accuracy
 
 # --- function to train model with minibatch for a number of iterations and recording output every num_iterations/10 of the time ---
-def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y_val, num_iterations, batch_size, check_every):    
+def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y_val, num_epochs, batch_size):    
     n_samples = X_train.shape[0]
-    train_losses, val_losses, train_accs, val_accs, iterations = [], [], [], [], []
-
-    X_train_shuffled = X_train.clone()
-    y_train_shuffled = y_train.clone()
-    current_idx = 0
+    train_losses, val_losses, train_accs, val_accs = [], [], [], []
 
     model.train()
-    for i in range(num_iterations + 1):
-        if current_idx + batch_size > n_samples:
-            X_train_np, y_train_np = shuffle(X_train_shuffled.numpy(), y_train_shuffled.numpy(),
-                                            random_state=random_seed + i)
-            X_train_shuffled = torch.tensor(X_train_np, dtype=torch.float32)
-            y_train_shuffled = torch.tensor(y_train_np, dtype=torch.long)
-            current_idx = 0
+    for epoch in range(num_epochs):
+        # Shuffle indices at start of epoch
+        perm = torch.randperm(n_samples)
+        X_train_epoch = X_train[perm]
+        y_train_epoch = y_train[perm]
 
-        X_batch = X_train_shuffled[current_idx : current_idx + batch_size]
-        y_batch = y_train_shuffled[current_idx : current_idx + batch_size]
-        current_idx += batch_size
+        # Minibatch loop
+        for i in range(0, n_samples, batch_size):
+            X_batch = X_train_epoch[i:i+batch_size]
+            y_batch = y_train_epoch[i:i+batch_size]
 
-        optimizer.zero_grad()                       #reset gradients
-        output = model(X_batch)                     #forwardpass
-        loss = criterion(output,y_batch)            #calculate loss
-        loss.backward()                             #backwardpass
-        optimizer.step()                            #update weights
+            optimizer.zero_grad()
+            output = model(X_batch)
+            loss = criterion(output, y_batch)
+            loss.backward()
+            optimizer.step()
+            
+        # End of epoch: evaluate
+        train_loss = calculate_full_loss(model, criterion, X_train, y_train)
+        val_loss   = calculate_full_loss(model, criterion, X_val, y_val)
+        train_acc  = calculate_accuracy(model, X_train, y_train)
+        val_acc    = calculate_accuracy(model, X_val, y_val)
 
-        if (i % check_every == 0):
-            #calculate full losses
-            train_loss = calculate_full_loss(model,criterion,X_train,y_train)
-            val_loss = calculate_full_loss(model,criterion,X_val,y_val)
+        train_losses.append(train_loss)
+        val_losses.append(val_loss)
+        train_accs.append(train_acc)
+        val_accs.append(val_acc)
 
-            train_acc = calculate_accuracy(model, X_train, y_train)
-            val_acc = calculate_accuracy(model, X_val,y_val)
-
-            train_losses.append(train_loss)
-            val_losses.append(val_loss)
-            train_accs.append(train_acc)
-            val_accs.append(val_acc)
-            iterations.append(i)
-
-            print(f"Iteration {i}: Training Loss = {train_loss}, Validation Loss = {val_loss} ")
+        print(f"Epoch {epoch+1}/{num_epochs} — " f"Train Loss: {train_loss:.4f},  Val Loss: {val_loss:.4f}")
 
 
-    return train_losses, val_losses, train_accs, val_accs, iterations, model # Return the final model
-
+    return train_losses, val_losses, train_accs, val_accs, model # Return the final model
 
 # --- Functions for making Confusion matrix
 def ensure_category_order(df):
@@ -508,9 +499,10 @@ def main():
 
     # --- Hyperparameters for Mini-Batch Model ---
     LEARNING_RATE_MB = 0.01
-    NUM_ITERATIONS_MB = 60000
-    BATCH_SIZE = 64
-    CHECK_EVERY_MB = 3000
+    NUM_EPOCHS_MB = 100
+    BATCH_SIZE_MB = 64
+
+    epochs = range(0,NUM_EPOCHS_MB)
 
     # --- Define Mini-Batch Model ---
     model_mb = SimpleFF(input_size=X_train.shape[1], hidden1_size=16, hidden2_size=8, output_size=3)
@@ -519,10 +511,10 @@ def main():
 
     # --- Train Mini-Batch Model
     print(" --- Training Mini Batch Model ---")
-    train_losses_mb, val_losses_mb, train_accs_mb, val_accs_mb, iterations_mb, model_mb = train_with_minibatch(
+    train_losses_mb, val_losses_mb, train_accs_mb, val_accs_mb, model_mb = train_with_minibatch(
         model_mb, criterion_mb, optimizer_mb,
         X_train, y_train, X_val, y_val,
-        NUM_ITERATIONS_MB, BATCH_SIZE, CHECK_EVERY_MB
+        NUM_EPOCHS_MB, BATCH_SIZE_MB
     )
 
     # --- Calculate Loss and Accuracy on Test Set ---
@@ -534,7 +526,7 @@ def main():
 
     # --- Display Mini-Batch Results ---
     print("\n --- Plotting Minibatch model results ---")
-    print(f"Hyperparameters:\t Learning Rate = {LEARNING_RATE_MB}\t Batch Size = {BATCH_SIZE}")
+    print(f"Hyperparameters:\t Learning Rate = {LEARNING_RATE_MB}\t Batch Size = {BATCH_SIZE_MB}")
     print(f"Training Loss = {train_losses_mb[-1]:.4f} | Acc = {train_accs_mb[-1]*100:.2f}%")
     print(f"Validation Loss = {val_losses_mb[-1]:.4f} | Acc = {val_accs_mb[-1]*100:.2f}%")
     print(f"Test Loss = {test_loss:.4f} | Acc = {test_acc*100:.2f}%")
@@ -543,15 +535,15 @@ def main():
     axes[0].set_title('Minibatch Train and Validation Loss', fontsize=14, fontweight='bold')
     axes[0].set_xlabel('Iterations')
     axes[0].set_ylabel('Loss (CrossEntropyLoss)')
-    axes[0].plot(iterations_mb, train_losses_mb, label='Train Loss', linestyle=':', color='blue', marker='o')
-    axes[0].plot(iterations_mb, val_losses_mb, label='Validation Loss', linestyle='-', color='green', marker='x')
+    axes[0].plot(epochs, train_losses_mb, label='Train Loss', linestyle=':', color='blue', marker='o')
+    axes[0].plot(epochs, val_losses_mb, label='Validation Loss', linestyle='-', color='green', marker='x')
     axes[0].legend(); axes[0].grid(True, alpha=0.3)
 
     axes[1].set_title('Minibatch Train and Validation Accuracy', fontsize=14, fontweight='bold')
     axes[1].set_xlabel('Iterations')
     axes[1].set_ylabel('Accuracy')
-    axes[1].plot(iterations_mb, train_accs_mb, label='Train Acc', linestyle=':', color='blue', marker='o')
-    axes[1].plot(iterations_mb, val_accs_mb, label='Validation Acc', linestyle='-', color='green', marker='x')
+    axes[1].plot(epochs, train_accs_mb, label='Train Acc', linestyle=':', color='blue', marker='o')
+    axes[1].plot(epochs, val_accs_mb, label='Validation Acc', linestyle='-', color='green', marker='x')
     axes[1].legend(); axes[1].grid(True, alpha=0.3)
 
     os.makedirs("experiments", exist_ok=True)
