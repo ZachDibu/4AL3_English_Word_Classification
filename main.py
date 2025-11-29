@@ -287,37 +287,46 @@ def feature_engineering(df):
 
 
 # --- Split Data ---
-def split_data(df, test_size):
-    
+def separate_data(df):
     # Separate features and labels
     df = pd.get_dummies(df, columns=["pos"], prefix="pos")
 
     X = df.drop(columns=["word", "difficulty"])   # drop non-numeric & target
     y = df["difficulty"].astype("category").cat.codes # Convert categorical labels to numeric: Beginner = 0, Intermediate = 1, Advanced = 2
+
+    return X, y
+
+def split_data(X, y, test_size=0.1, val_size=0.1, random_state=42 ):
+
+    # remove test set
+    X_temp, X_test, y_temp, y_test = train_test_split(X, y, test_size=test_size, random_state=random_state, stratify=y)
+    # Split temp into train+val where val has val_size/(1-test_size) of original
+    val_fraction = val_size / (1.0 - test_size)
+    X_train, X_val, y_train, y_val = train_test_split(X_temp, y_temp, test_size=val_fraction, random_state=random_state, stratify=y_temp)
     
-    #print(df.isnull().sum())
-
-    # Split
-    X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=test_size, random_state=random_seed, stratify=y)
-
 
     # Scale numeric features
     normalizer = StandardScaler()
     X_train_scaled = normalizer.fit_transform(X_train)
     X_val_scaled = normalizer.transform(X_val)
+    X_test_scaled = normalizer.transform(X_test)
 
     # Convert to PyTorch tensors
     X_train_t = torch.tensor(X_train_scaled, dtype=torch.float32)
     X_val_t = torch.tensor(X_val_scaled, dtype=torch.float32)
+    X_test_t = torch.tensor(X_test_scaled, dtype=torch.float32)
     y_train_t = torch.tensor(y_train.values, dtype=torch.long)
     y_val_t = torch.tensor(y_val.values, dtype=torch.long)
+    y_test_t = torch.tensor(y_test.values, dtype=torch.long)
 
     print(f"Training features shape: {X_train_t.shape}")
     print(f"Training target shape: {y_train_t.shape}")
     print(f"Validation features shape: {X_val_t.shape}")
     print(f"Validation target shape: {y_val_t.shape}\n")
+    print(f"Test features shape: {X_test_t.shape}")
+    print(f"Test target shape: {y_test_t.shape}\n")
 
-    return X_train_t, X_val_t, y_train_t, y_val_t
+    return X_train_t, X_val_t, X_test_t, y_train_t, y_val_t, y_test_t
 
 
 
@@ -494,7 +503,8 @@ def main():
         show_class_distribution(df, "Loaded cache")
 
     print("--- Splitting Data ---")
-    X_train, X_val, y_train, y_val = split_data(df, 0.2)
+    X, y = separate_data(df)
+    X_train, X_val, X_test, y_train, y_val, y_test = split_data(X, y, 0.1, 0.1, random_seed)
 
     # --- Hyperparameters for Mini-Batch Model ---
     LEARNING_RATE_MB = 0.01
@@ -515,13 +525,19 @@ def main():
         NUM_ITERATIONS_MB, BATCH_SIZE, CHECK_EVERY_MB
     )
 
+    # --- Calculate Loss and Accuracy on Test Set ---
+    test_loss = calculate_full_loss(model_mb,criterion_mb, X_test, y_test)
+    test_acc = calculate_accuracy(model_mb, X_test, y_test)
+
+
+    
+
     # --- Display Mini-Batch Results ---
     print("\n --- Plotting Minibatch model results ---")
     print(f"Hyperparameters:\t Learning Rate = {LEARNING_RATE_MB}\t Batch Size = {BATCH_SIZE}")
-    print(f"Final Training Loss = {train_losses_mb[-1]}")
-    print(f"Final Validation Loss = {val_losses_mb[-1]}")
-    print(f"Final Training Accuracy = {train_accs_mb[-1]*100}%")
-    print(f"Final Validation Accuracy = {val_accs_mb[-1]*100}%")
+    print(f"Training Loss = {train_losses_mb[-1]:.4f} | Acc = {train_accs_mb[-1]*100:.2f}%")
+    print(f"Validation Loss = {val_losses_mb[-1]:.4f} | Acc = {val_accs_mb[-1]*100:.2f}%")
+    print(f"Test Loss = {test_loss:.4f} | Acc = {test_acc*100:.2f}%")
 
     fig, axes = plt.subplots(1, 2, figsize=(16, 6))
     axes[0].set_title('Minibatch Train and Validation Loss', fontsize=14, fontweight='bold')
