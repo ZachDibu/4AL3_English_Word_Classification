@@ -551,12 +551,12 @@ def majority_baseline(X_train, X_val, X_test, y_train, y_val, y_test):
     print(f"Majority Baseline Test Accuracy = {accuracy*100:.2f}%")
     return accuracy
 
-# --- Frequency Baseline ---
-class FrequencyBaseline(nn.Module):
-    def __init__(self, num_classes):
-        super(FrequencyBaseline, self).__init__()
+# --- Frequency Baseline (log_freq feature on 1-layer linear classifier) ---
+class SimpleBaseline(nn.Module):
+    def __init__(self, num_features ,num_classes):
+        super(SimpleBaseline, self).__init__()
         #Define Layers
-        self.linear = nn.Linear(1,num_classes)
+        self.linear = nn.Linear(num_features,num_classes)
 
     def forward(self, x):
         return self.linear(x)   # x is shape [batch, 1]
@@ -575,33 +575,71 @@ def frequency_baseline(X_train, X_val, X_test, y_train, y_val, y_test):
 
     epochs = range(0,NUM_EPOCHS_FREQ)
 
-    # --- Define Mini-Batch Model ---
-    model_freq = FrequencyBaseline(3)
-    criterion_mb = make_weighted_ce(y_train, n_classes=3)  # weighted CE for imbalance
-    optimizer_mb = torch.optim.SGD(model_freq.parameters(), lr=LEARNING_RATE_FREQ)
+    # --- Define Frequency Baseline Model ---
+    model_freq = SimpleBaseline(1,3)
+    criterion_freq = make_weighted_ce(y_train, n_classes=3)  # weighted CE for imbalance
+    optimizer_freq = torch.optim.SGD(model_freq.parameters(), lr=LEARNING_RATE_FREQ)
 
-    # --- Train Mini-Batch Mode
+    # --- Train Frequency Baseline Mode
     print(" --- Training Frequency Baseline Model ---")
-    train_losses_mb, val_losses_mb, train_accs_mb, val_accs_mb, model_mb = train_with_minibatch(
-        model_freq, criterion_mb, optimizer_mb,
+    train_losses_freq, val_losses_freq, train_accs_freq, val_accs_freq, model_freq = train_with_minibatch(
+        model_freq, criterion_freq, optimizer_freq,
         X_train_freq, y_train, X_val_freq, y_val,
         NUM_EPOCHS_FREQ, BATCH_SIZE_FREQ
     )
 
     # --- Calculate Loss and Accuracy on Test Set ---
-    test_loss = calculate_full_loss(model_mb,criterion_mb, X_test_freq, y_test)
-    test_acc = calculate_accuracy(model_mb, X_test_freq, y_test)
+    test_loss = calculate_full_loss(model_freq,criterion_freq, X_test_freq, y_test)
+    test_acc = calculate_accuracy(model_freq, X_test_freq, y_test)
 
-    # --- Display Mini-Batch Results ---
+    # --- Display Frequency Baseline Results ---
     print("\n --- Plotting Frequency Baseline model results ---")
     print(f"Hyperparameters:\t Learning Rate = {LEARNING_RATE_FREQ}\t Batch Size = {BATCH_SIZE_FREQ}\t # Epochs = {NUM_EPOCHS_FREQ}")
-    print(f"Training Loss = {train_losses_mb[-1]:.4f} | Acc = {train_accs_mb[-1]*100:.2f}%")
-    print(f"Validation Loss = {val_losses_mb[-1]:.4f} | Acc = {val_accs_mb[-1]*100:.2f}%")
+    print(f"Training Loss = {train_losses_freq[-1]:.4f} | Acc = {train_accs_freq[-1]*100:.2f}%")
+    print(f"Validation Loss = {val_losses_freq[-1]:.4f} | Acc = {val_accs_freq[-1]*100:.2f}%")
     print(f"Test Loss = {test_loss:.4f} | Acc = {test_acc*100:.2f}%\n\n\n")
 
     return test_loss, test_acc
 
     
+# --- Logistic Regression Baseline (All features on 1-layer linear classifier) ---
+def logistic_regression_baseline(X_train, X_val, X_test, y_train, y_val, y_test):
+    LEARNING_RATE_LR = 0.01
+    NUM_EPOCHS_LR = 150
+    BATCH_SIZE_LR = 64
+
+    epochs = range(0,NUM_EPOCHS_LR)
+
+    # --- Define Logistic Regression Baseline Model ---
+    model_lr = SimpleBaseline(X_train.shape[1],3)
+    criterion_lr = make_weighted_ce(y_train, n_classes=3)  # weighted CE for imbalance
+    optimizer_lr = torch.optim.SGD(model_lr.parameters(), lr=LEARNING_RATE_LR)
+
+    # --- Train Logistic Regression Baseline Mode
+    print(" --- Training Frequency Baseline Model ---")
+    train_losses_lr, val_losses_lr, train_accs_lr, val_accs_lr, model_lr = train_with_minibatch(
+        model_lr, criterion_lr, optimizer_lr,
+        X_train, y_train, X_val, y_val,
+        NUM_EPOCHS_LR, BATCH_SIZE_LR
+    )
+
+    # --- Calculate Loss and Accuracy on Test Set ---
+    test_loss = calculate_full_loss(model_lr,criterion_lr, X_test, y_test)
+    test_acc = calculate_accuracy(model_lr, X_test, y_test)
+
+    # --- Display Logistic Regression Baseline Results ---
+    print("\n --- Plotting Frequency Baseline model results ---")
+    print(f"Hyperparameters:\t Learning Rate = {LEARNING_RATE_LR}\t Batch Size = {BATCH_SIZE_LR}\t # Epochs = {NUM_EPOCHS_LR}")
+    print(f"Training Loss = {train_losses_lr[-1]:.4f} | Acc = {train_accs_lr[-1]*100:.2f}%")
+    print(f"Validation Loss = {val_losses_lr[-1]:.4f} | Acc = {val_accs_lr[-1]*100:.2f}%")
+    print(f"Test Loss = {test_loss:.4f} | Acc = {test_acc*100:.2f}%\n\n\n")
+
+    return test_loss, test_acc
+
+
+
+
+
 
 
                                 # --- Run the Simple Feed Forward Model ---
@@ -672,6 +710,8 @@ def simpleFeedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test):
 
     plot_confmat(val_cm, title='Confusion Matrix (Validation)', out_path="experiments/val_confmat.png")
 
+    return test_loss, test_acc
+
 
 
 
@@ -703,12 +743,27 @@ def main():
     print("--- Splitting Data ---")
     X_train, X_val, X_test, y_train, y_val, y_test = split_data(X_no_count, y, 0.1, 0.1, random_seed)
 
-    majority_acc = majority_baseline(X_train, X_val, X_test, y_train, y_val, y_test) #Run majority Baseline
+    test_acc_majority = majority_baseline(X_train, X_val, X_test, y_train, y_val, y_test) #Run majority Baseline
     test_loss_freq, test_acc_freq = frequency_baseline(X_train, X_val, X_test, y_train, y_val, y_test) #Run frequency Baseline
+    test_loss_lr, test_acc_lr = logistic_regression_baseline(X_train, X_val, X_test, y_train, y_val, y_test) #Run Logistic Regression Baseline
 
-    simpleFeedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test)
+    test_loss_mb, test_acc_mb = simpleFeedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test)
 
 
+    print(f"\nMini Batch Model Accuracy = {test_acc_mb*100:.4f}%")
+    print(f"Majority Baseline Model Accuracy = {test_acc_majority*100:.4f}%")
+    print(f"Frequency Baseline Model Accuracy = {test_acc_freq*100:.4f}%")
+    print(f"Logistic Regression Baseline Model Accuracy = {test_acc_lr*100:.4f}%")
+
+
+    print("\nComparing MB Model to Baselines")
+    diff_majority = test_acc_mb - test_acc_majority
+    diff_freq = test_acc_mb - test_acc_freq
+    diff_lr = test_acc_mb - test_acc_lr
+
+    print(f"MB model had a Gain of {diff_majority*100:.4f}% from the Majority Baseline")
+    print(f"MB model had a Gain of {diff_freq*100:.4f}% from the Frequency Baseline")
+    print(f"MB model had a Gain of {diff_lr*100:.4f}% from the Logistic Regression Baseline")
     
 if __name__ == "__main__":
     main()
