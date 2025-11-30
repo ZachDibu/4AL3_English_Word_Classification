@@ -569,8 +569,8 @@ def frequency_baseline(X_train, X_val, X_test, y_train, y_val, y_test):
     X_test_freq = X_test[:, 1].unsqueeze(1)
 
 
-    LEARNING_RATE_FREQ = 0.01
-    NUM_EPOCHS_FREQ = 150
+    LEARNING_RATE_FREQ = 0.005
+    NUM_EPOCHS_FREQ = 30
     BATCH_SIZE_FREQ = 64
 
     epochs = range(0,NUM_EPOCHS_FREQ)
@@ -605,7 +605,7 @@ def frequency_baseline(X_train, X_val, X_test, y_train, y_val, y_test):
 # --- Logistic Regression Baseline (All features on 1-layer linear classifier) ---
 def logistic_regression_baseline(X_train, X_val, X_test, y_train, y_val, y_test):
     LEARNING_RATE_LR = 0.01
-    NUM_EPOCHS_LR = 150
+    NUM_EPOCHS_LR = 100
     BATCH_SIZE_LR = 64
 
     epochs = range(0,NUM_EPOCHS_LR)
@@ -643,25 +643,20 @@ def logistic_regression_baseline(X_train, X_val, X_test, y_train, y_val, y_test)
 
 
                                 # --- Run the Simple Feed Forward Model ---
-def simpleFeedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test):
-    # --- Hyperparameters for Mini-Batch Model ---
-    LEARNING_RATE_MB = 0.01
-    NUM_EPOCHS_MB = 150
-    BATCH_SIZE_MB = 64
-
-    epochs = range(0,NUM_EPOCHS_MB)
+def feedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test, LEARNING_RATE = 0.01, NUM_EPOCHS = 150, BATCH_SIZE = 64):
+    epochs = range(0,NUM_EPOCHS)
 
     # --- Define Mini-Batch Model ---
     model_mb = SimpleFF(input_size=X_train.shape[1], hidden1_size=16, hidden2_size=8, output_size=3)
     criterion_mb = make_weighted_ce(y_train, n_classes=3)  # weighted CE for imbalance
-    optimizer_mb = torch.optim.SGD(model_mb.parameters(), lr=LEARNING_RATE_MB)
+    optimizer_mb = torch.optim.SGD(model_mb.parameters(), lr=LEARNING_RATE)
 
     # --- Train Mini-Batch Model
     print(" --- Training Mini Batch Model ---")
     train_losses_mb, val_losses_mb, train_accs_mb, val_accs_mb, model_mb = train_with_minibatch(
         model_mb, criterion_mb, optimizer_mb,
         X_train, y_train, X_val, y_val,
-        NUM_EPOCHS_MB, BATCH_SIZE_MB
+        NUM_EPOCHS, BATCH_SIZE
     )
 
     # --- Calculate Loss and Accuracy on Test Set ---
@@ -671,7 +666,7 @@ def simpleFeedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test):
 
     # --- Display Mini-Batch Results ---
     print("\n --- Plotting Minibatch model results ---")
-    print(f"Hyperparameters:\t Learning Rate = {LEARNING_RATE_MB}\t Batch Size = {BATCH_SIZE_MB}\t # Epochs = {NUM_EPOCHS_MB}")
+    print(f"Hyperparameters:\t Learning Rate = {LEARNING_RATE}\t Batch Size = {BATCH_SIZE}\t # Epochs = {NUM_EPOCHS}")
     print(f"Training Loss = {train_losses_mb[-1]:.4f} | Acc = {train_accs_mb[-1]*100:.2f}%")
     print(f"Validation Loss = {val_losses_mb[-1]:.4f} | Acc = {val_accs_mb[-1]*100:.2f}%")
     print(f"Test Loss = {test_loss:.4f} | Acc = {test_acc*100:.2f}%")
@@ -715,7 +710,7 @@ def simpleFeedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test):
 
 
 
-# -                                                 -- Main Execution ---
+                                                # --- Main Execution ---
 def main():
     # --- Preprocessing, Labelling, and Loading Dataset ---
     print(os.getcwd())
@@ -736,6 +731,7 @@ def main():
         print(df.head(5))
         show_class_distribution(df, "Loaded cache")
 
+
     # Separate Features and labels
     X, X_no_count, y = separate_data(df)
     
@@ -743,11 +739,19 @@ def main():
     print("--- Splitting Data ---")
     X_train, X_val, X_test, y_train, y_val, y_test = split_data(X_no_count, y, 0.1, 0.1, random_seed)
 
+
+    
+
     test_acc_majority = majority_baseline(X_train, X_val, X_test, y_train, y_val, y_test) #Run majority Baseline
     test_loss_freq, test_acc_freq = frequency_baseline(X_train, X_val, X_test, y_train, y_val, y_test) #Run frequency Baseline
     test_loss_lr, test_acc_lr = logistic_regression_baseline(X_train, X_val, X_test, y_train, y_val, y_test) #Run Logistic Regression Baseline
 
-    test_loss_mb, test_acc_mb = simpleFeedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test)
+    # Hyperparameters for Main Model
+    LEARNING_RATE = 0.01
+    NUM_EPOCHS = 150
+    BATCH_SIZE = 64
+
+    test_loss_mb, test_acc_mb = feedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test, LEARNING_RATE, NUM_EPOCHS, BATCH_SIZE)
 
 
     print(f"\nMini Batch Model Accuracy = {test_acc_mb*100:.4f}%")
