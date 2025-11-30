@@ -381,7 +381,7 @@ def split_data(X, y, test_size=0.1, val_size=0.1, random_state=42 ):
 
                                             # --- Model Definition ---
 class SimpleFF(nn.Module):
-    def __init__(self, input_size, hidden1_size, hidden2_size, output_size):
+    def __init__(self, input_size, hidden1_size, hidden2_size, output_size, DROPOUT_RATE=0.3):
         super(SimpleFF, self).__init__()
         #Define Layers
         self.fc1 = nn.Linear(input_size,hidden1_size)
@@ -389,14 +389,23 @@ class SimpleFF(nn.Module):
         self.fc3 = nn.Linear(hidden2_size,output_size)
 
         #Define Functions
-        self.relu = nn.ReLU()
+        self.act = nn.GELU()
+        self.Dropout = nn.Dropout(p=DROPOUT_RATE)
+        self.bn1 = nn.BatchNorm1d(hidden1_size)
+        self.bn2 = nn.BatchNorm1d(hidden2_size)
 
 
     def forward(self, x):
         x = self.fc1(x)
-        x = self.relu(x)
+        x = self.bn1(x)
+        x = self.act(x)
+        x = self.Dropout(x)
+
         x = self.fc2(x)
-        x = self.relu(x)
+        x = self.bn2(x)
+        x = self.act(x)
+        x = self.Dropout(x)
+
         x = self.fc3(x)
         return x
     
@@ -432,9 +441,15 @@ def calculate_accuracy(model, X, y):
 
 
 # --- function to train model with minibatch for a number of iterations and recording output every num_iterations/10 of the time ---
-def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y_val, num_epochs, batch_size):    
+def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y_val, num_epochs, batch_size, patience=10, threshold=1e-3):    
     n_samples = X_train.shape[0]
     train_losses, val_losses, train_accs, val_accs = [], [], [], []
+
+    val_loss_prev = float('inf')
+    patience_counter = 0
+    best_val_loss = float('inf')
+    best_state_dict = None
+    end_epoch = 0
 
     model.train()
     for epoch in range(num_epochs):
@@ -465,12 +480,28 @@ def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y
         train_accs.append(train_acc)
         val_accs.append(val_acc)
 
+        #Update Best model state
+        if val_loss < best_val_loss:
+            best_val_loss = val_loss
+            best_state_dict = model.state_dict().copy()
+
+        if (val_loss_prev - val_loss < threshold): #stopped decreasing significantly
+            patience_counter += 1 
+            if (patience_counter >= patience):
+                break
+        else:
+            patience_counter = 0 #reset
+
+        val_loss_prev = val_loss
+        end_epoch = epoch
+
         print(f"Epoch {epoch+1}/{num_epochs} — " f"Train Loss: {train_loss:.4f},  Val Loss: {val_loss:.4f}")
 
+    #Load best model state before returning
+    if best_state_dict is not None:
+        model.load_state_dict(best_state_dict)
 
-    return train_losses, val_losses, train_accs, val_accs, model # Return the final model
-
-
+    return train_losses, val_losses, train_accs, val_accs, model, end_epoch # Return the final model
 
 
 
@@ -582,7 +613,7 @@ def frequency_baseline(X_train, X_val, X_test, y_train, y_val, y_test):
 
     # --- Train Frequency Baseline Mode
     print(" --- Training Frequency Baseline Model ---")
-    train_losses_freq, val_losses_freq, train_accs_freq, val_accs_freq, model_freq = train_with_minibatch(
+    train_losses_freq, val_losses_freq, train_accs_freq, val_accs_freq, model_freq, end_epoch = train_with_minibatch(
         model_freq, criterion_freq, optimizer_freq,
         X_train_freq, y_train, X_val_freq, y_val,
         NUM_EPOCHS_FREQ, BATCH_SIZE_FREQ
@@ -617,7 +648,7 @@ def logistic_regression_baseline(X_train, X_val, X_test, y_train, y_val, y_test)
 
     # --- Train Logistic Regression Baseline Mode
     print(" --- Training Frequency Baseline Model ---")
-    train_losses_lr, val_losses_lr, train_accs_lr, val_accs_lr, model_lr = train_with_minibatch(
+    train_losses_lr, val_losses_lr, train_accs_lr, val_accs_lr, model_lr, end_epoch = train_with_minibatch(
         model_lr, criterion_lr, optimizer_lr,
         X_train, y_train, X_val, y_val,
         NUM_EPOCHS_LR, BATCH_SIZE_LR
@@ -643,21 +674,25 @@ def logistic_regression_baseline(X_train, X_val, X_test, y_train, y_val, y_test)
 
 
                                 # --- Run the Simple Feed Forward Model ---
-def feedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test, LEARNING_RATE = 0.01, NUM_EPOCHS = 150, BATCH_SIZE = 64):
-    epochs = range(0,NUM_EPOCHS)
+def feedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test, LEARNING_RATE = 0.01, NUM_EPOCHS = 150, BATCH_SIZE = 64,
+                     HIDDEN1_SIZE=16,HIDDEN2_SIZE=8, WEIGHT_DECAY=1e-5, DROPOUT_RATE=0.3):
 
     # --- Define Mini-Batch Model ---
-    model_mb = SimpleFF(input_size=X_train.shape[1], hidden1_size=16, hidden2_size=8, output_size=3)
+    model_mb = SimpleFF(input_size=X_train.shape[1], hidden1_size=HIDDEN1_SIZE, hidden2_size=HIDDEN2_SIZE, output_size=3, DROPOUT_RATE=DROPOUT_RATE)
     criterion_mb = make_weighted_ce(y_train, n_classes=3)  # weighted CE for imbalance
-    optimizer_mb = torch.optim.SGD(model_mb.parameters(), lr=LEARNING_RATE)
+    #optimizer_mb = torch.optim.SGD(model_mb.parameters(), lr=LEARNING_RATE)
+    optimizer_mb = torch.optim.Adam(model_mb.parameters(), lr=LEARNING_RATE,weight_decay=WEIGHT_DECAY)
 
     # --- Train Mini-Batch Model
     print(" --- Training Mini Batch Model ---")
-    train_losses_mb, val_losses_mb, train_accs_mb, val_accs_mb, model_mb = train_with_minibatch(
+    train_losses_mb, val_losses_mb, train_accs_mb, val_accs_mb, model_mb, end_epoch = train_with_minibatch(
         model_mb, criterion_mb, optimizer_mb,
         X_train, y_train, X_val, y_val,
         NUM_EPOCHS, BATCH_SIZE
     )
+
+    epochs = range(0,end_epoch+1)
+
 
     # --- Calculate Loss and Accuracy on Test Set ---
     test_loss = calculate_full_loss(model_mb,criterion_mb, X_test, y_test)
@@ -741,19 +776,25 @@ def main():
 
 
     
-
+    
     test_acc_majority = majority_baseline(X_train, X_val, X_test, y_train, y_val, y_test) #Run majority Baseline
     test_loss_freq, test_acc_freq = frequency_baseline(X_train, X_val, X_test, y_train, y_val, y_test) #Run frequency Baseline
     test_loss_lr, test_acc_lr = logistic_regression_baseline(X_train, X_val, X_test, y_train, y_val, y_test) #Run Logistic Regression Baseline
-
+    
     # Hyperparameters for Main Model
-    LEARNING_RATE = 0.01
+    LEARNING_RATE = 0.005
     NUM_EPOCHS = 150
     BATCH_SIZE = 64
+    HIDDEN1_SIZE= 64
+    HIDDEN2_SIZE= 32
+    WEIGHT_DECAY = 1e-5
+    DROPOUT_RATE = 0.3
 
-    test_loss_mb, test_acc_mb = feedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test, LEARNING_RATE, NUM_EPOCHS, BATCH_SIZE)
 
+    test_loss_mb, test_acc_mb = feedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test, LEARNING_RATE, NUM_EPOCHS, BATCH_SIZE, 
+                                                 HIDDEN1_SIZE, HIDDEN2_SIZE,WEIGHT_DECAY, DROPOUT_RATE)
 
+    
     print(f"\nMini Batch Model Accuracy = {test_acc_mb*100:.4f}%")
     print(f"Majority Baseline Model Accuracy = {test_acc_majority*100:.4f}%")
     print(f"Frequency Baseline Model Accuracy = {test_acc_freq*100:.4f}%")
@@ -768,6 +809,7 @@ def main():
     print(f"MB model had a Gain of {diff_majority*100:.4f}% from the Majority Baseline")
     print(f"MB model had a Gain of {diff_freq*100:.4f}% from the Frequency Baseline")
     print(f"MB model had a Gain of {diff_lr*100:.4f}% from the Logistic Regression Baseline")
+    
     
 if __name__ == "__main__":
     main()
