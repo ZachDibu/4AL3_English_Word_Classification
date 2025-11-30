@@ -453,6 +453,7 @@ def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y
 
     model.train()
     for epoch in range(num_epochs):
+        end_epoch = epoch
         # Shuffle indices at start of epoch
         perm = torch.randperm(n_samples)
         X_train_epoch = X_train[perm]
@@ -493,7 +494,7 @@ def train_with_minibatch(model, criterion, optimizer, X_train, y_train, X_val, y
             patience_counter = 0 #reset
 
         val_loss_prev = val_loss
-        end_epoch = epoch
+        
 
         print(f"Epoch {epoch+1}/{num_epochs} — " f"Train Loss: {train_loss:.4f},  Val Loss: {val_loss:.4f}")
 
@@ -701,7 +702,7 @@ def feedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test, LEARNING_RA
 
     # --- Display Mini-Batch Results ---
     print("\n --- Plotting Minibatch model results ---")
-    print(f"Hyperparameters:\t Learning Rate = {LEARNING_RATE}\t Batch Size = {BATCH_SIZE}\t # Epochs = {NUM_EPOCHS}")
+    print(f"Hyperparameters:\t Learning Rate = {LEARNING_RATE}\t Batch Size = {BATCH_SIZE}\t # Epochs = {NUM_EPOCHS} HIDDEN1_SIZE = {HIDDEN1_SIZE}\t HIDDEN2_SIZE = {HIDDEN2_SIZE}\t DROPOUT_RATE = {DROPOUT_RATE}\t WEIGHT_DECAY = {WEIGHT_DECAY} ")
     print(f"Training Loss = {train_losses_mb[-1]:.4f} | Acc = {train_accs_mb[-1]*100:.2f}%")
     print(f"Validation Loss = {val_losses_mb[-1]:.4f} | Acc = {val_accs_mb[-1]*100:.2f}%")
     print(f"Test Loss = {test_loss:.4f} | Acc = {test_acc*100:.2f}%")
@@ -782,13 +783,13 @@ def main():
     test_loss_lr, test_acc_lr = logistic_regression_baseline(X_train, X_val, X_test, y_train, y_val, y_test) #Run Logistic Regression Baseline
     
     # Hyperparameters for Main Model
-    LEARNING_RATE = 0.005
+    LEARNING_RATE = 0.001
     NUM_EPOCHS = 150
     BATCH_SIZE = 64
-    HIDDEN1_SIZE= 64
-    HIDDEN2_SIZE= 32
-    WEIGHT_DECAY = 1e-5
-    DROPOUT_RATE = 0.3
+    HIDDEN1_SIZE= 128
+    HIDDEN2_SIZE= 64
+    WEIGHT_DECAY = 1e-4
+    DROPOUT_RATE = 0.4
 
 
     test_loss_mb, test_acc_mb = feedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test, LEARNING_RATE, NUM_EPOCHS, BATCH_SIZE, 
