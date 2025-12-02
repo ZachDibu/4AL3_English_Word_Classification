@@ -23,7 +23,7 @@ import torch.optim as optim
 # Scikit-learn imports
 from sklearn.preprocessing import MinMaxScaler, StandardScaler
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score, recall_score, precision_score, f1_score
+from sklearn.metrics import accuracy_score, recall_score, precision_score, f1_score, confusion_matrix, ConfusionMatrixDisplay
 from sklearn.utils import shuffle
 from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.utils.class_weight import compute_class_weight
@@ -34,6 +34,10 @@ from morphemes import Morphemes #https://pypi.org/project/morphemes/
 import nltk
 from nltk.corpus import cmudict
 import spacy
+
+# For Bert Training
+from transformers import BertTokenizer, BertForSequenceClassification, Trainer, TrainingArguments, EarlyStoppingCallback
+from datasets import Dataset  # for handling data easily
 
 
 DIFF_ORDER = ['Beginner', 'Intermediate', 'Advanced']
@@ -746,6 +750,48 @@ def feedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test, LEARNING_RA
 
 
 
+
+                                                # --- Bert Code ---
+def bert_prep(df):
+    labels = df['difficulty'].astype("category").cat.codes
+    texts = df['word'].astype(str).tolist()
+
+    # Create HuggingFace Dataset object
+    dataset = Dataset.from_dict({"text": texts, "label": labels})
+
+    # Split dataset into train, val, test
+    dataset = dataset.train_test_split(test_size=0.2, seed=42)
+    train_dataset = dataset['train']
+    test_val_dataset = dataset['test'].train_test_split(test_size=0.5, seed=42)
+    val_dataset = test_val_dataset['train']
+    test_dataset = test_val_dataset['test']
+
+    # Create bert tokenizer
+    tokenizer = BertTokenizer.from_pretrained('bert-base-uncased')
+
+    # Tokenize samples
+    def tokenize_function(examples):
+        return tokenizer(examples["text"], padding="max_length", truncation=True, max_length=32)
+
+    train_dataset = train_dataset.map(tokenize_function, batched=True)
+    val_dataset = val_dataset.map(tokenize_function, batched=True)
+    test_dataset = test_dataset.map(tokenize_function, batched=True)
+
+    #Set as Tensors
+    train_dataset.set_format(type='torch', columns=['input_ids', 'attention_mask', 'label'])
+    val_dataset.set_format(type='torch', columns=['input_ids', 'attention_mask', 'label'])
+    test_dataset.set_format(type='torch', columns=['input_ids', 'attention_mask', 'label'])
+
+
+
+    return train_dataset, val_dataset, test_dataset, tokenizer
+
+
+
+
+
+
+
                                                 # --- Main Execution ---
 def main():
     # --- Preprocessing, Labelling, and Loading Dataset ---
@@ -767,7 +813,7 @@ def main():
         print(df.head(5))
         show_class_distribution(df, "Loaded cache")
 
-
+    """
     # Separate Features and labels
     X, X_no_count, y = separate_data(df)
     
@@ -810,6 +856,75 @@ def main():
     print(f"MB model had a Gain of {diff_majority*100:.4f}% from the Majority Baseline")
     print(f"MB model had a Gain of {diff_freq*100:.4f}% from the Frequency Baseline")
     print(f"MB model had a Gain of {diff_lr*100:.4f}% from the Logistic Regression Baseline")
+    """
+
+
+    # --- Testing Bert Method ---
+    print(" --- Training with Bert Model ---")
+    train_dataset, val_dataset, test_dataset, tokenizer = bert_prep(df)
+
+    # Load Bert Model
+    model_bert = BertForSequenceClassification.from_pretrained('bert-base-uncased',num_labels=3)
+    
+    #Metric Function for evaluation
+    def compute_metrics(eval_pred):
+        logits, labels = eval_pred
+        predictions = np.argmax(logits, axis=-1)
+        acc = accuracy_score(labels, predictions)
+        return {"accuracy": acc}
+    
+
+    #Training Arguments 
+    training_args = TrainingArguments(
+        output_dir="./results",
+        eval_strategy="epoch",
+        save_strategy="epoch",
+        learning_rate=2e-5,
+        per_device_train_batch_size=16,
+        per_device_eval_batch_size=16,
+        num_train_epochs=3, #5 had too much overfitting
+        weight_decay=0.01,
+        load_best_model_at_end=True,
+        metric_for_best_model="accuracy",
+        save_total_limit=1,
+    )
+
+    #HuggingFace trainer definition
+    trainer = Trainer(
+        model=model_bert,
+        args=training_args,
+        train_dataset=train_dataset,
+        eval_dataset=val_dataset,
+        compute_metrics=compute_metrics, #Use metric function defined previously
+        callbacks=[EarlyStoppingCallback(early_stopping_patience=2)]
+
+    )
+
+    #Train model
+    trainer.train()
+
+    #Save model
+    trainer.save_model("final_bert_model")
+    tokenizer.save_pretrained("final_bert_model")
+
+    #Evaluate on test set
+    test_results = trainer.predict(test_dataset)
+
+    pred_labels = np.argmax(test_results.predictions, axis=1)
+    true_labels = test_results.label_ids
+
+    cm = confusion_matrix(true_labels, pred_labels)
+    disp = ConfusionMatrixDisplay(cm, display_labels=["Beginner","Intermediate","Advanced"])
+
+    plt.figure(figsize=(6,6))
+    disp.plot(cmap="Blues", values_format="d")
+    plt.title("Confusion Matrix – BERT Difficulty Classifier")
+    plt.show()
+
+    print("Test Accuracy:", test_results.metrics["test_accuracy"]) #Test Accuracy: 0.721936148300721
+
+
+
     
     
 if __name__ == "__main__":
