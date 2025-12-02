@@ -1,0 +1,116 @@
+# --- Imports and Setup ---
+import os
+import numpy as np
+import pandas as pd
+
+# Feature Engineering
+from textstat import textstat #https://pypi.org/project/textstat/
+from morphemes import Morphemes #https://pypi.org/project/morphemes/
+import nltk
+from nltk.corpus import cmudict
+import spacy
+
+
+
+nlp = spacy.load("en_core_web_sm")
+nltk.download('cmudict')
+d = cmudict.dict()
+os.makedirs("./data/morphemes", exist_ok=True)
+m = Morphemes("./data/morphemes")
+
+
+
+CACHE_PATH = "dataset/morpheme_cache.csv"
+
+# Load cache if exists
+if os.path.exists(CACHE_PATH):
+    morpheme_cache = pd.read_csv(CACHE_PATH)
+    morpheme_cache_dict = dict(zip(morpheme_cache["word"], morpheme_cache["morpheme_count"]))
+else:
+    morpheme_cache = pd.DataFrame(columns=["word", "morpheme_count"])
+    morpheme_cache_dict = {}
+
+
+
+                    # --- Functions for Adding phoneme, morpheme, and lemma-level features ---
+def phonemes_count(word):
+    try:
+        return len(d[word][0])
+    except:
+        return 1
+
+
+def morpheme_count(word):
+
+    # Check local dict first
+    if word in morpheme_cache_dict:
+        return morpheme_cache_dict[word]
+
+    # If not cached, parse it
+    try:
+        result = m.parse(word)
+        count = int(result.get("morpheme_count", 1))
+    except Exception:
+        count = 1
+
+    # Add to cache 
+    morpheme_cache_dict[word] = count
+    morpheme_cache.loc[len(morpheme_cache)] = [word, count]
+
+    # Periodically save 
+    if len(morpheme_cache) % 500 == 0:
+        morpheme_cache.drop_duplicates(subset=["word"], inplace=True)
+        morpheme_cache.to_csv(CACHE_PATH, index=False)
+
+    return count
+ 
+def get_lemma(word):
+    try:
+        return nlp(word)[0].lemma_.lower()
+    except:
+        return word
+    
+def lemma_level(word):
+
+    lemma = get_lemma(word)
+    word_morphs = morpheme_count(word)
+    lemma_morphs = morpheme_count(lemma)
+
+    if word_morphs is None or lemma_morphs is None:
+        return 0 if word == lemma else 1
+
+    level = word_morphs - lemma_morphs
+    if (level == 0 and word != lemma):
+        level = 1 
+
+    return max(0, level)
+
+                              
+
+                                        # --- Add Features ---
+
+def feature_engineering(df):
+    
+    print("\n--- Adding Features ---")
+
+    print("\nAdding length feature")
+    df["length"] = df["word"].apply(len).astype("Int64")  
+
+    print("\nAdding log_freq feature")
+    df["log_freq"] = np.log10(df['count'])
+
+    print("\nAdding syllables feature")
+    df["syllable_count"] = df["word"].apply(textstat.syllable_count).astype("Int64")   
+
+    print("\nAdding morphemes feature")
+    df["morpheme_count"] = df["word"].apply(morpheme_count).astype("Int64") 
+
+    print("\nAdding phonemes feature")
+    df["phoneme_count"] = df["word"].apply(phonemes_count).astype("Int64")  
+
+    print("\nAdding lemma_level feature")
+    df["lemma_level"] = df["word"].apply(lemma_level).astype("Int64")   
+
+    print("\nAll Features Added")
+
+    return df
