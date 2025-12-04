@@ -9,7 +9,7 @@ import torch.nn as nn
 import torch.optim as optim
 
 
-from transformers import BertTokenizer
+from transformers import BertTokenizer, DebertaV2Tokenizer
 from datasets import Dataset  # for handling data easily
 
 
@@ -80,6 +80,42 @@ def bert_prep(df):
 
     # Create bert tokenizer
     tokenizer = BertTokenizer.from_pretrained('bert-base-uncased')
+
+    # Tokenize samples
+    def tokenize_function(examples):
+        return tokenizer(examples["text"], padding="max_length", truncation=True, max_length=32)
+
+    train_dataset = train_dataset.map(tokenize_function, batched=True)
+    val_dataset = val_dataset.map(tokenize_function, batched=True)
+    test_dataset = test_dataset.map(tokenize_function, batched=True)
+
+    #Set as Tensors
+    train_dataset.set_format(type='torch', columns=['input_ids', 'attention_mask', 'label'])
+    val_dataset.set_format(type='torch', columns=['input_ids', 'attention_mask', 'label'])
+    test_dataset.set_format(type='torch', columns=['input_ids', 'attention_mask', 'label'])
+
+
+
+    return train_dataset, val_dataset, test_dataset, tokenizer
+
+
+# --- DeBerta Code ---
+def deBerta_prep(df):
+    labels = df['difficulty'].astype("category").cat.codes
+    texts = df['word'].astype(str).tolist()
+
+    # Create HuggingFace Dataset object
+    dataset = Dataset.from_dict({"text": texts, "label": labels})
+
+    # Split dataset into train, val, test
+    dataset = dataset.train_test_split(test_size=0.2, seed=42)
+    train_dataset = dataset['train']
+    test_val_dataset = dataset['test'].train_test_split(test_size=0.5, seed=42)
+    val_dataset = test_val_dataset['train']
+    test_dataset = test_val_dataset['test']
+
+    # Create bert tokenizer
+    tokenizer = DebertaV2Tokenizer.from_pretrained("microsoft/deberta-v3-base")
 
     # Tokenize samples
     def tokenize_function(examples):

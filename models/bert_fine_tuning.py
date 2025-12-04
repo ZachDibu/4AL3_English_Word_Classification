@@ -20,6 +20,8 @@ from sklearn.utils.class_weight import compute_class_weight
 from transformers import BertTokenizer, BertForSequenceClassification, Trainer, TrainingArguments, EarlyStoppingCallback
 from datasets import Dataset  # for handling data easily
 
+from analysis.metrics import evaluate
+
 
 
 #Metric Function for evaluation
@@ -111,20 +113,5 @@ def run_bert(model_bert, training_args, trainer, tokenizer, test_dataset):
     trainer.save_model("final_bert_model")
     tokenizer.save_pretrained("final_bert_model")
 
-    #Evaluate on test set
-    test_results = trainer.predict(test_dataset)
 
-    pred_labels = np.argmax(test_results.predictions, axis=1)
-    true_labels = test_results.label_ids
-
-    cm = confusion_matrix(true_labels, pred_labels)
-    disp = ConfusionMatrixDisplay(cm, display_labels=["Beginner","Intermediate","Advanced"])
-
-    plt.figure(figsize=(6,6))
-    disp.plot(cmap="Blues", values_format="d")
-    plt.title("Confusion Matrix – BERT Difficulty Classifier")
-    plt.show()
-
-    print("Test Accuracy:", test_results.metrics["test_accuracy"]) #Test Accuracy: 0.721936148300721
-
-    return test_results.metrics["test_accuracy"]
+    return evaluate(trainer, test_dataset, "BERT")
