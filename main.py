@@ -186,7 +186,7 @@ def main():
         test_acc_bert = evaluate(trainer_bert,test_dataset_bert, "BERT")
 
 
-
+    """
     # --- DeBerta Fine Tuning ---
     print(" --- Training with DeBerta Model ---")
     train_dataset_DB, val_dataset_DB, test_dataset_DB, tokenizer_DB = deBerta_prep(df) 
@@ -219,7 +219,7 @@ def main():
 
         test_acc_deBerta = evaluate(trainer_DB,test_dataset_DB, "DEBERTA")
 
-
+    
 
 
     
@@ -265,7 +265,7 @@ def main():
     print(f"DeBerta model had a Gain of {diff_lr*100:.4f}% from the Logistic Regression Baseline")
     print(f"DeBerta model had a Gain of {diff_mb*100:.4f}% from the Feed Forward NN trained with Mini Batch")
     print(f"DeBerta model had a Gain of {diff_bert*100:.4f}% from the Base Bert model")
-
+    """
     
 if __name__ == "__main__":
     main()
