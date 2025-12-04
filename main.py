@@ -36,18 +36,20 @@ from nltk.corpus import cmudict
 import spacy
 
 # For Bert Training
-from transformers import BertTokenizer, BertForSequenceClassification, Trainer, TrainingArguments, EarlyStoppingCallback
+from transformers import BertTokenizer, BertForSequenceClassification, DebertaV2Tokenizer, DebertaV2ForSequenceClassification, Trainer, TrainingArguments, EarlyStoppingCallback, AutoTokenizer, AutoModelForSequenceClassification
 from datasets import Dataset  # for handling data easily
 
 
 from dataset_management.dataset_downloader import download_frequencies_dataset, download_CEFR_dataset, inspect_dataset
-from dataset_management.preprocessing import preprocess_datasets, bert_prep
+from dataset_management.preprocessing import preprocess_datasets, bert_prep, deBerta_prep
 from dataset_management.feature_engineering import feature_engineering
 from analysis.report_results import ensure_category_order, show_class_distribution
+from analysis.metrics import evaluate
 from dataset_management.train_val_test_split import separate_data, split_data
 from models.baselines import majority_baseline, frequency_baseline, logistic_regression_baseline
 from models.feed_forward_model import feedForwardModel
 from models.bert_fine_tuning import create_trainer, create_training_args, run_bert, get_optimizer_with_llrd
+from models.deBerta_fine_tuning import run_deBerta
 
 
 def print_system_info():
@@ -116,17 +118,9 @@ def main():
         print(df.head(5))
         show_class_distribution(df, "Loaded cache")
 
-    """
-    # --- Feed Forward Model ---
-    # Hyperparameters for Feed Forward Model
-    LEARNING_RATE = 0.001
-    NUM_EPOCHS = 150
-    BATCH_SIZE = 64
-    HIDDEN1_SIZE= 128
-    HIDDEN2_SIZE= 64
-    WEIGHT_DECAY = 1e-4
-    DROPOUT_RATE = 0.4
     
+
+    # --- Baselines ---
     # Separate Features and labels
     X, X_no_count, y = separate_data(df)
     
@@ -139,38 +133,100 @@ def main():
     test_loss_freq, test_acc_freq = frequency_baseline(X_train, X_val, X_test, y_train, y_val, y_test) #Run frequency Baseline
     test_loss_lr, test_acc_lr = logistic_regression_baseline(X_train, X_val, X_test, y_train, y_val, y_test) #Run Logistic Regression Baseline
     
-    
+
+    # --- Feed Forward Model ---
+    # Hyperparameters for Feed Forward Model
+    LEARNING_RATE = 0.001
+    NUM_EPOCHS = 150
+    BATCH_SIZE = 64
+    HIDDEN1_SIZE= 128
+    HIDDEN2_SIZE= 64
+    WEIGHT_DECAY = 1e-4
+    DROPOUT_RATE = 0.4
+
     test_loss_mb, test_acc_mb = feedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test, LEARNING_RATE, NUM_EPOCHS, BATCH_SIZE, 
                                                  HIDDEN1_SIZE, HIDDEN2_SIZE,WEIGHT_DECAY, DROPOUT_RATE)
 
     
-   """
+   
 
 
     # --- Bert Fine Tuning ---
     print(" --- Training with Bert Model ---")
-    train_dataset, val_dataset, test_dataset, tokenizer = bert_prep(df)
+    train_dataset_bert, val_dataset_bert, test_dataset_bert, tokenizer_bert = bert_prep(df)
 
-    # Load Bert Model
-    model_bert = BertForSequenceClassification.from_pretrained('bert-base-uncased',num_labels=3)
+    if not os.path.exists("final_bert_model"):
+        # Load Bert Model
+        model_bert = BertForSequenceClassification.from_pretrained('bert-base-uncased',num_labels=3)
 
-    LEARNING_RATE_BERT = 3e-5
-    
-    training_args = create_training_args(LEARNING_RATE=LEARNING_RATE_BERT, NUM_EPOCHS=3, TRAIN_BATCH_SIZE=16, EVAL_BATCH_SIZE=16, WEIGHT_DECAY=0.01, WARMUP_RATIO=0.1, LR_SCHEDULER_TYPE="linear", MAX_GRAD_NORM=1.0)
+        LEARNING_RATE_BERT = 3e-5
+        
+        training_args_bert = create_training_args(LEARNING_RATE=LEARNING_RATE_BERT, NUM_EPOCHS=3, TRAIN_BATCH_SIZE=16, EVAL_BATCH_SIZE=16, WEIGHT_DECAY=0.01, WARMUP_RATIO=0.1, LR_SCHEDULER_TYPE="linear", MAX_GRAD_NORM=1.0)
 
-    # — Build optimizer with layer decay
-    optimizer = get_optimizer_with_llrd(model_bert,base_lr=LEARNING_RATE_BERT,layer_decay=0.90)
-    
-    trainer = create_trainer(model_bert, training_args, train_dataset, val_dataset, optimizer)
+        # — Build optimizer with layer decay
+        optimizer_bert = get_optimizer_with_llrd(model_bert,base_lr=LEARNING_RATE_BERT,layer_decay=0.90)
+        
+        trainer_bert = create_trainer(model_bert, training_args_bert, train_dataset_bert, val_dataset_bert, optimizer_bert)
 
-    test_acc_bert = run_bert(model_bert, training_args, trainer, tokenizer, test_dataset)
+        test_acc_bert = run_bert(model_bert, training_args_bert, trainer_bert, tokenizer_bert, test_dataset_bert)
+    else:
+        # Load existing model and find accuracy on test dataset
+        tokenizer_bert = AutoTokenizer.from_pretrained("final_bert_model")
+        model_bert = AutoModelForSequenceClassification.from_pretrained("final_bert_model")
+        
+        LEARNING_RATE_BERT = 3e-5
+        
+        training_args_bert = create_training_args(LEARNING_RATE=LEARNING_RATE_BERT, NUM_EPOCHS=3, TRAIN_BATCH_SIZE=16, EVAL_BATCH_SIZE=16, WEIGHT_DECAY=0.01, WARMUP_RATIO=0.1, LR_SCHEDULER_TYPE="linear", MAX_GRAD_NORM=1.0)
+
+        # — Build optimizer with layer decay
+        optimizer_bert = get_optimizer_with_llrd(model_bert,base_lr=LEARNING_RATE_BERT,layer_decay=0.90)
+        
+        trainer_bert = create_trainer(model_bert, training_args_bert, train_dataset_bert, val_dataset_bert, optimizer_bert)
+
+        test_acc_bert = evaluate(trainer_bert,test_dataset_bert, "BERT")
+
+
+
+    # --- DeBerta Fine Tuning ---
+    print(" --- Training with DeBerta Model ---")
+    train_dataset_DB, val_dataset_DB, test_dataset_DB, tokenizer_DB = deBerta_prep(df) 
+
+    if not os.path.exists("final_deBerta_model"):
+        # Load Bert Model
+        model_DeBerta = DebertaV2ForSequenceClassification.from_pretrained("microsoft/deberta-v3-base",num_labels=3)
+
+        LEARNING_RATE_DEBERTA = 3e-5
+        
+        training_args_DB = create_training_args(LEARNING_RATE=LEARNING_RATE_DEBERTA, NUM_EPOCHS=3, TRAIN_BATCH_SIZE=16, EVAL_BATCH_SIZE=16, WEIGHT_DECAY=0.01, WARMUP_RATIO=0.1, LR_SCHEDULER_TYPE="linear", MAX_GRAD_NORM=1.0)
+
+        optimizer_DB = torch.optim.AdamW(model_DeBerta.parameters(), lr=LEARNING_RATE_DEBERTA, weight_decay=0.01)
+
+        trainer_DB = create_trainer(model_DeBerta, training_args_DB, train_dataset_DB, val_dataset_DB, optimizer_DB)
+
+        test_acc_deBerta = run_deBerta(model_DeBerta, training_args_DB, trainer_DB, tokenizer_DB, test_dataset_DB)
+    else:
+        # Load existing model and find accuracy on test dataset
+        tokenizer_DB = AutoTokenizer.from_pretrained("final_deBerta_model")
+        model_DeBerta = AutoModelForSequenceClassification.from_pretrained("final_deBerta_model")
+
+        LEARNING_RATE_DEBERTA = 3e-5
+        
+        training_args_DB = create_training_args(LEARNING_RATE=LEARNING_RATE_DEBERTA, NUM_EPOCHS=3, TRAIN_BATCH_SIZE=16, EVAL_BATCH_SIZE=16, WEIGHT_DECAY=0.01, WARMUP_RATIO=0.1, LR_SCHEDULER_TYPE="linear", MAX_GRAD_NORM=1.0)
+
+        optimizer_DB = torch.optim.AdamW(model_DeBerta.parameters(), lr=LEARNING_RATE_DEBERTA, weight_decay=0.01)
+
+        trainer_DB = create_trainer(model_DeBerta, training_args_DB, train_dataset_DB, val_dataset_DB, optimizer_DB)
+
+        test_acc_deBerta = evaluate(trainer_DB,test_dataset_DB, "DEBERTA")
+
+
+
 
     
     # --- Compare Results --- 
+    print(f"\nMini Batch Model Accuracy = {test_acc_mb*100:.4f}%")
     print(f"Bert Fine Tuning Model Accuracy = {test_acc_bert*100:.4f}%")
-
-    """
-    #print(f"\nMini Batch Model Accuracy = {test_acc_mb*100:.4f}%")
+    print(f"DeBerta Fine Tuning Model Accuracy = {test_acc_deBerta*100:.4f}%")
     print(f"Majority Baseline Model Accuracy = {test_acc_majority*100:.4f}%")
     print(f"Frequency Baseline Model Accuracy = {test_acc_freq*100:.4f}%")
     print(f"Logistic Regression Baseline Model Accuracy = {test_acc_lr*100:.4f}%")
@@ -186,19 +242,30 @@ def main():
     print(f"MB model had a Gain of {diff_lr*100:.4f}% from the Logistic Regression Baseline")
     
 
-    print("\nComparing Bert Fine Tuning Model to Baselines")
+    print("\nComparing Bert Fine Tuning Model")
     diff_majority = test_acc_bert - test_acc_majority
     diff_freq = test_acc_bert - test_acc_freq
     diff_lr = test_acc_bert - test_acc_lr
-    #diff_mb = test_acc_bert - test_acc_mb
+    diff_mb = test_acc_bert - test_acc_mb
 
     print(f"Bert model had a Gain of {diff_majority*100:.4f}% from the Majority Baseline")
     print(f"Bert model had a Gain of {diff_freq*100:.4f}% from the Frequency Baseline")
     print(f"Bert model had a Gain of {diff_lr*100:.4f}% from the Logistic Regression Baseline")
-    #print(f"Bert model had a Gain of {diff_mb*100:.4f}% from the Feed Forward NN trained with Mini Batch")
-    """
-
+    print(f"Bert model had a Gain of {diff_mb*100:.4f}% from the Feed Forward NN trained with Mini Batch")
     
+    print("\nComparing DeBerta Fine Tuning Model")
+    diff_majority = test_acc_deBerta - test_acc_majority
+    diff_freq = test_acc_deBerta - test_acc_freq
+    diff_lr = test_acc_deBerta - test_acc_lr
+    diff_mb = test_acc_deBerta - test_acc_mb
+    diff_bert = test_acc_deBerta - test_acc_bert
+
+    print(f"DeBerta model had a Gain of {diff_majority*100:.4f}% from the Majority Baseline")
+    print(f"DeBerta model had a Gain of {diff_freq*100:.4f}% from the Frequency Baseline")
+    print(f"DeBerta model had a Gain of {diff_lr*100:.4f}% from the Logistic Regression Baseline")
+    print(f"DeBerta model had a Gain of {diff_mb*100:.4f}% from the Feed Forward NN trained with Mini Batch")
+    print(f"DeBerta model had a Gain of {diff_bert*100:.4f}% from the Base Bert model")
+
     
 if __name__ == "__main__":
     main()

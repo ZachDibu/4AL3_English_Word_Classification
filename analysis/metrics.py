@@ -47,3 +47,24 @@ def make_weighted_ce(y_train_t, n_classes=3):
                                    classes=classes,
                                    y=y_np).astype(np.float32)
     return nn.CrossEntropyLoss(weight=torch.tensor(weights, dtype=torch.float32))
+
+
+#For evaluating Bert and DeBerta models
+def evaluate(trainer, test_dataset, name):
+    #Evaluate on test set
+    test_results = trainer.predict(test_dataset)
+
+    pred_labels = np.argmax(test_results.predictions, axis=1)
+    true_labels = test_results.label_ids
+
+    cm = confusion_matrix(true_labels, pred_labels)
+    disp = ConfusionMatrixDisplay(cm, display_labels=["Beginner","Intermediate","Advanced"])
+
+    plt.figure(figsize=(6,6))
+    disp.plot(cmap="Blues", values_format="d")
+    plt.title(f"Confusion Matrix – {name} Difficulty Classifier")
+    plt.show()
+
+    print("Test Accuracy:", test_results.metrics["test_accuracy"])  #72.0906%
+
+    return test_results.metrics["test_accuracy"]
