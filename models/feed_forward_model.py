@@ -105,16 +105,16 @@ def feedForwardModel(X_train, X_val, X_test, y_train, y_val, y_test, LEARNING_RA
     plt.show()
 
     # Validation evaluation (report + confusion matrix)
-    val_acc, val_report, val_cm = eval_on_split(model_mb, X_val, y_val)
-    print("\n[Validation Accuracy]:", round(val_acc*100, 2), "%")
-    print("\n[Validation Classification Report]\n", val_report)
+    test_acc, test_report, test_cm = eval_on_split(model_mb, X_test, y_test)
+    print("\n[MB Test Accuracy]:", round(test_acc*100, 2), "%")
+    print("\n[MB Test Classification Report]\n", test_report)
 
-    with open("experiments/val_classification_report.txt", "w", encoding="utf-8") as f:
-        f.write(val_report)
-    np.savetxt("experiments/val_confusion_matrix.csv", val_cm, fmt='%d', delimiter=',')
-    print("[Saved] experiments/val_classification_report.txt")
-    print("[Saved] experiments/val_confusion_matrix.csv")
+    with open("experiments/mb_test_classification_report.txt", "w", encoding="utf-8") as f:
+        f.write(test_report)
+    np.savetxt("experiments/mb_test_confusion_matrix.csv", test_cm, fmt='%d', delimiter=',')
+    print("[Saved] experiments/test_classification_report.txt")
+    print("[Saved] experiments/test_confusion_matrix.csv")
 
-    plot_confmat(val_cm, title='Confusion Matrix (Validation)', out_path="experiments/val_confmat.png")
+    plot_confmat(test_cm, title='Confusion Matrix (Test)', out_path="experiments/test_confmat.png")
 
     return test_loss, test_acc
