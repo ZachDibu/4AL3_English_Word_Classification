@@ -96,22 +96,89 @@ Across these studies, a consistent theme emerges: both surface-level attributes 
 
 \section{Dataset}
 
-Our dataset is based on a combination of the CEFR-J Vocabulary Profile (v1.5) (\url{https://github.com/openlanguageprofiles/olp-en-cefrj/blob/master/cefrj-vocabulary-profile-1.5.csv}
-) and the Octanove Advanced Vocabulary Profile (C1–C2) (\url{https://github.com/openlanguageprofiles/olp-en-cefrj/blob/master/octanove-vocabulary-profile-c1c2-1.0.csv}
-), which together contain approximately 10,000 English words. The main columns utilized from these sources were headword, pos (part of speech), and CEFR level.
+Our dataset is constructed from two CEFR-aligned lexical resources: the CEFR-J Vocabulary Profile (v1.5) (\url{https://github.com/openlanguageprofiles/olp-en-cefrj/blob/master/cefrj-vocabulary-profile-1.5.csv} ) and the Octanove Advanced Vocabulary Profile (C1–C2) (\url{https://github.com/openlanguageprofiles/olp-en-cefrj/blob/master/octanove-vocabulary-profile-c1c2-1.0.csv} ). Together, these sources contain approximately 10,000 English lexical items annotated with CEFR levels, along with part-of-speech labels and canonical headwords. 
 
-Additionally, we incorporated frequency counts for 333,333 English words obtained from Norvig’s unigram frequency list (\url{https://norvig.com/ngrams/count_1w.txt}
-). This comprehensive frequency resource serves as a foundation for extracting more sophisticated linguistic features relevant to word difficulty prediction. Each word from the CEFR-based datasets was mapped to this frequency list to include a corresponding frequency value in our main dataset.
+To enrich these entries with broader statistical information, we incorporated word frequency counts from Norvig’s English unigram list (\url{https://norvig.com/ngrams/count_1w.txt} ), which includes 333,333 words. Each word in the CEFR datasets was matched to its corresponding frequency value when available. 
 
-To ensure consistency and improve data quality, all words were converted to lowercase, and entries with missing or incomplete data were removed. Non-alphabetic words—those containing numbers, punctuation, or other special characters—were filtered out to focus on standard lexical items. Duplicate entries and rows with empty values were also removed.
+\subsection{Preprocessing} 
 
-For annotation, we used the CEFR column, which provides mappings of English words to CEFR levels ranging from A1 to C2. These levels were consolidated into three broader difficulty categories—Beginner, Intermediate, and Advanced—using a predefined conversion dictionary. Words lacking CEFR annotations were excluded to maintain label reliability and consistency within the supervised learning setup.
+A series of standard preprocessing steps were applied to improve data quality and ensure consistency across sources: 
+\begin{itemize}
+    \item All words were converted to lowercase.
+    \item Entries with missing CEFR level, missing headword, or empty fields were removed.
+    \item Non-alphabetic tokens (words containing digits, punctuation, symbols) were filtered out.
+    \item Duplicate rows were removed across both CEFR vocabulary lists.
+    \item Words that could not be matched to a frequency value were dropped to maintain feature completeness.
+\end{itemize}
 
-This curated and labeled dataset thus integrates frequency-based information with established language proficiency levels, providing a robust foundation for training and evaluating models that predict word difficulty for English language learners.
+\subsection{Annotation} 
 
+We used the CEFR level provided in the source datasets as our primary label. To simplify the classification problem, CEFR levels (A1–C2) were consolidated into three difficulty categories: 
+
+\begin{itemize}
+    \item Beginner: A1–A2
+    \item Intermediate: B1–B2
+    \item Advanced: C1–C2
+\end{itemize}
+
+Words lacking CEFR annotation were excluded to maintain reliability in the supervised labeling process.
+
+\subsection{Dataset Changes Since the Progress Report:}
+
+The dataset itself remains largely unchanged; however, one important feature transformation was introduced. In the progress report, we used raw frequency counts from the Norvig unigram list. These values span several orders of magnitude, resulting in highly skewed distributions that made the feed-forward model unstable and difficult to train. To address this issue, we added a log-transformed frequency feature (log\_freq), computed as: 
+
+$log\_freq = log_{10}(frequency)$
+
+This transformation significantly reduces variance, mitigates the effect of extremely high-frequency words, and improves numerical stability during training. The raw frequency value is no longer used directly for model inputs; instead, the normalized log-frequency feature is incorporated into the feature set for all classical machine learning experiments.
 
 \section{Features}
 
+%New stuff to write about
+Base Input Features
+    Part-of-speech (POS)
+    Converted into a one-hot encoded vector (e.g., noun, verb, adjective).
+    Included because identical words with different POS often had different CEFR difficulty levels.
+    POS influences how a word is used in context, affecting learnability.
+    Word frequency (from Norvig’s corpus)
+    Originally used raw frequency, but switched to log-frequency (log_freq) to reduce variance.
+    Higher-frequency words tend to be easier for learners, making this a strong difficulty predictor.
+    
+    Label Encoding
+    CEFR categories (A1–C2) were collapsed into Beginner / Intermediate / Advanced.
+    
+
+Engineered Linguistic Features
+    Word length (number of characters): Simple proxy for orthographic complexity.
+    Syllable count: Approximate measure of pronunciation difficulty.
+    Phoneme count: Reflects the number of distinct sound units; more phonemes often = harder words.
+    Morpheme count: Number of meaningful subunits in a word; captures morphological complexity.
+    Lemma-level difference: Difference in morpheme count between a word and its lemma/base form. Helps quantify how much extra complexity comes from derivation.
+
+Why These Features Were Added
+    Capture multiple dimensions of lexical difficulty: 
+    
+    Frequency → exposure & familiarity
+    POS -> contextual usage differences: Length, syllables, 
+    phonemes -> pronunciation / orthographic difficulty
+    Morphemes \& lemma differences -> structural complexity
+    
+    Each feature represents a linguistic or cognitive factor known to affect vocabulary acquisition.
+
+
+Feature Selection / Variation Across Experiments  
+    Classical ML models (logistic regression, feed-forward NN) used:
+        All engineered features + log-frequency + POS one-hot
+        Transformer models (BERT, DeBERTa) used:
+        Only raw word text as input, because transformers learn representations automatically.
+        No explicit feature selection was needed, but features were varied across experiments by comparing:
+        Baseline statistical models → engineered features
+        Transformers → contextual embeddings without feature engineering
+
+
+
+
+%old stuff to update
+Labels were encoded as 0, 1, 2 for supervised learning.
 From the ingested dataset we used word frequency and pos (part of speech like noun, verb, etc) as features. To make it so that the model could accept the pos we made it into a one hot vector with columns such as noun, verb.  Word frequency is useful for the model because word which are seen and heard more often tend to be much easier to learn. POS was used because the contexst and way a word is used could easily relate to the difficulty of it. This was seen in the dataset where identical words but different POS had different cefr difficulty levels.
 
 The labels which were the difficulty derived from the cefr was converted into numeric values (0 for begginer, 1 for intermediate, 2 for advanced) for the model. 
@@ -121,36 +188,52 @@ To further enhance the model we used feature engineering to create more feature 
 
 \section{Implementation}
 
-The implementation for this project follows a modular and reproducible pipeline designed for clarity, scalability, and robust experimentation. It is organized into distinct components for data preprocessing, model definition, training, and evaluation, with all major functionalities implemented in Python using \texttt{PyTorch} and \texttt{pandas}.
+The implementation for this project is organized into a modular and reproducible pipeline with clearly separated phases for preprocessing, feature engineering, model construction, training, and evaluation. All models were implemented in Python using PyTorch, pandas, and the Hugging Face Transformers library. This modular structure allowed us to iterate rapidly on experimental variants, introduce stronger baselines, and incorporate both classical machine-learning features and deep contextual embeddings. 
 
 \subsection{Data Splitting and Preprocessing}
-After dataset creation, the data is split into training and validation subsets using stratified sampling to preserve the proportional distribution of difficulty levels (Beginner, Intermediate, Advanced). Categorical features such as \texttt{pos} (part of speech) are converted into one-hot encoded vectors using \texttt{pd.get\_dummies()}. Non-numeric columns (\texttt{word} and \texttt{difficulty}) are removed from the feature set to ensure numerical compatibility with neural network inputs.
 
-Feature scaling is applied using \texttt{StandardScaler}, which standardizes numeric inputs to have zero mean and a standard deviation of one, a key step for stabilizing training and improving convergence in gradient-based models. The resulting data is then converted into PyTorch tensors for model input compatibility.
+After constructing the dataset, we split the data into training, validation, and test sets using stratified sampling to maintain the distribution of the three difficulty levels (Beginner, Intermediate, Advanced). Categorical features such as part-of-speech (POS) were one-hot encoded using pandas.get\_dummies(), while numeric features (frequency, log-frequency, length, phonological/morphological features) were standardized using StandardScaler to ensure stable gradient behavior during training. The labels were encoded as integers 0, 1, and 2. All features were then converted into PyTorch tensors for compatibility with neural models. 
 
-\subsection{Model Architecture}
-The model, named \texttt{SimpleFF}, is a fully connected feedforward neural network implemented using the \texttt{torch.nn.Module} class. It consists of three linear layers:
+For the transformer-based experiments (BERT and DeBERTa), no handcrafted features were used: instead, raw words were tokenized using each model’s respective tokenizer, and input IDs/attention masks were generated dynamically during fine-tuning. 
+
+\subsection{Baseline Models} 
+
+To ground our results in meaningful comparisons, we implemented three baselines before training any neural models. 
+
+(1) A majority baseline, which always predicts the most frequent class in the training set. 
+(2) A frequency baseline, which predicts class difficulty by using a simple single layered Neural Network, accessing only the log\_freq feature for predictions. 
+(3) A logistic regression baseline, trained on the same engineered features as the feed-forward model, but with only a single layer in the NN, similar to the frequency baseline. 
+
+These baselines represent increasing levels of sophistication and provide reference points from simple heuristics to a classical supervised learner. The feed-forward neural network ultimately outperformed all three, validating the usefulness of the engineered feature set. 
+
+\subsection{Feed-Forward Neural Network (FFNN)}
+
+The main classical model in our pipeline is an enhanced feed-forward neural network designed to balance simplicity with sufficient expressive power for the engineered feature space. Building upon the earlier progress-report version, the final model includes several architectural improvements: 
+
+Batch normalization after the input layer for more stable gradient flow.
+Dropout between hidden layers to reduce overfitting. 
+GeLU activation functions, replacing ReLU, to provide smoother nonlinearity beneficial for linguistic features. 
+
+The model consists of two hidden layers (128 and 64 units), each with batch normalization, GeLU, and dropout. The output layer has three neurons corresponding to the three difficulty classes. We optimized the model using Adam instead of SGD, as Adam’s adaptive learning rate led to faster and more stable convergence. The loss function remained CrossEntropyLoss, with class weights applied to address mild label imbalance. Training used mini-batch gradient descent (batch size 64), and performance was monitored using accuracy and loss curves on both the training and validation subsets.
+
+Feature ablations—removing one engineered feature at a time—were run during development to confirm that log-frequency, syllable count, and morpheme-related features contributed most strongly to performance. 
+
+\subsection{Transformer Models: BERT and DeBERTa} 
+
+To complement the feature-based FFNN model, we implemented two transformer-based models capable of learning word difficulty directly from raw text without manual feature engineering. The first was BERT-base-uncased, fine-tuned on our single-word classification task using the same train/validation/test splits as the FFNN. The model’s output layer was replaced with a three-class classification head, and training used AdamW with a small learning rate (LEARNING\_RATE\_BERT = 3e-5) and linear warmup (WARMUP\_RATIO=0.1), following standard fine-tuning practice. Since fine-tuning these large models requires more careful optimization, we implemented Layer-Wise Learning Rate Decay (LLRD), a technique in which:
+
 \begin{itemize}
-    \item \textbf{Input layer:} accepts the preprocessed feature vectors,
-    \item \textbf{Two hidden layers:} with 16 and 8 neurons respectively, each followed by \texttt{ReLU} activation functions to introduce non-linearity,
-    \item \textbf{Output layer:} contains three units corresponding to the difficulty classes (Beginner, Intermediate, Advanced).
+    \item lower transformer layers receive smaller learning rates,
+    \item while higher layers and the classification head receive larger learning rates.
 \end{itemize}
+This stabilizes training by preserving general linguistic knowledge while still allowing task-specific adaptation. LLRD is especially beneficial when training on relatively small datasets, preventing catastrophic forgetting and improving convergence stability. 
 
-This compact architecture was chosen for interpretability and efficiency, given the limited feature dimensionality and the categorical nature of the classification problem. The model uses the \texttt{CrossEntropyLoss} function for multi-class classification, and class weights are applied through \texttt{make\_weighted\_ce()} to handle slight class imbalance in the dataset.
+Building on the success of BERT, we further implemented DeBERTa-v3-base, which incorporates disentangled attention mechanisms and improved token embeddings. DeBERTa was trained with the same fine-tuning setup but produced more stable and expressive embeddings for short text inputs. As expected, both transformer models outperformed the FFNN, and DeBERTa provided the strongest overall performance. 
 
-\subsection{Training and Optimization}
-The network is trained using stochastic gradient descent (SGD) with a learning rate of 0.01 and a mini-batch size of 64. The custom training routine \texttt{train\_with\_minibatch()} handles shuffled mini-batch sampling, forward and backward propagation, and optimizer updates. Training and validation losses, along with corresponding accuracies, are computed every fixed number of iterations using helper functions such as \texttt{calculate\_full\_loss()} and \texttt{calculate\_accuracy()}.
 
-This iterative monitoring allows for early insight into learning dynamics and helps detect potential issues such as overfitting or vanishing gradients. Training progress is visualized through plotted learning curves, which display both loss and accuracy trends for training and validation sets.
+\subsection{Evaluation and Experiment Management} 
 
-\subsection{Evaluation and Visualization}
-The trained model is evaluated on the validation set using the \texttt{eval\_on\_split()} function, which computes overall accuracy, a detailed classification report (precision, recall, and F1-score per class), and a confusion matrix. The confusion matrix is visualized using the \texttt{plot\_confmat()} function to provide an interpretable view of class-specific performance.
-
-All results, including the learning curves, confusion matrix, and classification metrics, are automatically saved in an \texttt{/experiments} directory for record-keeping and reproducibility.
-
-\subsection{Summary}
-Overall, the implementation combines systematic preprocessing, a clean feedforward architecture, and thorough evaluation to form a reproducible framework for predicting word difficulty levels. The simplicity of the initial model creates a solid baseline to compare future models to, while the modular design of the code allows future integration of more advanced architectures or linguistic features while maintaining interpretability and experimental control.
-
+Evaluation used a held-out test set and included accuracy, precision, recall, F1 scores, and confusion matrices for all models. All results—including metrics, training curves, and model checkpoints—were automatically saved in an /experiments directory for reproducibility. Because the transformer models inherently encode linguistic structure, they served both as strong performance benchmarks and as a contrast to the engineered-feature approaches. While full comparison results are presented in the Results section, the implementation described here enabled systematic analysis across baselines, classical ML models, neural networks, and transformer architectures.
 
 
 
@@ -226,7 +309,7 @@ See Figure~\ref{fig:experiments} for an example of a figure and its caption.
 
 \textbf{Zachary DiBussolo:}
 
-Completed Sections 1 (Introduction), 2 (Related Work), 3 (Dataset), 5 (Implementation) of the report. Developed the data handling and preprocessing pipeline, including the \texttt{print\_system\_info()}, \texttt{save\_csv()}, \texttt{download\_frequencies\_dataset()}, \texttt{inspect\_dataset()}, \texttt{preprocess\_dataset()}, and \texttt{feature\_engineering()} functions. Implemented the labeling and splitting modules (\texttt{cefr\_to\_difficulty()}, \texttt{split\_data()}) and designed the core neural model \texttt{SimpleFF}. Wrote the training and evaluation components (\texttt{calculate\_full\_loss()}, \texttt{calculate\_accuracy()}, \texttt{train\_with\_minibatch()}) and integrated them into the main workflow for data loading, model training, and visualization of loss and accuracy trends in a line graph. Added the \textit{log\_freq} feature for training \textit{feed\_forward\_model} instead of using raw frequency counts. Implemented the baseline models: \textit{majority\_baseline}, \textit{frequency\_baseline}, and \textit{logistic\_regression\_baseline} for comparing future models to. Fine tuned hyperparameters for \textit{feed\_forward\_model} along with adding dropout and batch normalization layers, and switching from ReLU to GeLU functions. Implemented the \textit{bert fine-tuning}, as well as the \textit{DeBerta} models for classifying word difficulty levels. Work was done to tune hyperparameters for base \textit{Bert} model. Cleaned up code by splitting functions into separate python files to improve readability.
+Completed Sections 1 (Introduction), 2 (Related Work), 3 (Dataset), 5 (Implementation) of the report. Developed the data handling and preprocessing pipeline, including the \texttt{print\_system\_info()}, \texttt{save\_csv()}, \texttt{download\_frequencies\_dataset()}, \texttt{inspect\_dataset()}, \texttt{preprocess\_dataset()}, and \texttt{feature\_engineering()} functions. Implemented the labeling and splitting modules (\texttt{cefr\_to\_difficulty()}, \texttt{split\_data()}) and designed the core neural model \texttt{SimpleFF}. Wrote the training and evaluation components (\texttt{calculate\_full\_loss()}, \texttt{calculate\_accuracy()}, \texttt{train\_with\_minibatch()}) and integrated them into the main workflow for data loading, model training, and visualization of loss and accuracy trends in a line graph. Added the \textit{log\_freq} feature for training \textit{feed\_forward\_model} instead of using raw frequency counts. Added a test set for calculating final metrics, separate from the train and validation sets. Implemented the baseline models: \textit{majority\_baseline}, \textit{frequency\_baseline}, and \textit{logistic\_regression\_baseline} for comparing future models to. Fine tuned hyperparameters for \textit{feed\_forward\_model} along with adding dropout and batch normalization layers, switching from ReLU to GeLU functions, and using Adam optimizer instead of SGD. Implemented the \textit{bert fine-tuning}, as well as the \textit{DeBerta} models for classifying word difficulty levels. Work was done to tune hyperparameters for base \textit{Bert} model. Cleaned up code by splitting functions into separate python files to improve readability.
 
 \medskip
 \textbf{[Prit Raj]:}
