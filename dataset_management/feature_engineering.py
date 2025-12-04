@@ -6,8 +6,10 @@ import pandas as pd
 # Feature Engineering
 from textstat import textstat #https://pypi.org/project/textstat/
 from morphemes import Morphemes #https://pypi.org/project/morphemes/
+from wordtangible import word_concreteness
 import nltk
 from nltk.corpus import cmudict
+from nltk.corpus import wordnet as wn
 import spacy
 
 
@@ -85,31 +87,80 @@ def lemma_level(word):
 
     return max(0, level)
 
-                              
 
-                                        # --- Add Features ---
-
-def feature_engineering(df):
+def polysemy_count(word):
+    try:
+        return len(wn.synsets(word))   
+    except:
+        return 1
     
+def concreteness_score(word):
+    try:
+        return word_concreteness(word)  
+    except:
+        return 3.0
+              
+                                        # --- Add Features ---
+def feature_engineering(df, mrc):
     print("\n--- Adding Features ---")
 
     print("\nAdding length feature")
-    df["length"] = df["word"].apply(len).astype("Int64")  
+    df["length"] = df["word"].apply(len).astype("Int64")
 
     print("\nAdding log_freq feature")
-    df["log_freq"] = np.log10(df['count'])
+    df["log_freq"] = np.log10(df["count"])
 
     print("\nAdding syllables feature")
-    df["syllable_count"] = df["word"].apply(textstat.syllable_count).astype("Int64")   
+    df["syllable_count"] = df["word"].apply(textstat.syllable_count).astype("Int64")
 
     print("\nAdding morphemes feature")
-    df["morpheme_count"] = df["word"].apply(morpheme_count).astype("Int64") 
+    df["morpheme_count"] = df["word"].apply(morpheme_count).astype("Int64")
 
     print("\nAdding phonemes feature")
-    df["phoneme_count"] = df["word"].apply(phonemes_count).astype("Int64")  
+    df["phoneme_count"] = df["word"].apply(phonemes_count).astype("Int64")
 
     print("\nAdding lemma_level feature")
-    df["lemma_level"] = df["word"].apply(lemma_level).astype("Int64")   
+    df["lemma_level"] = df["word"].apply(lemma_level).astype("Int64")
+
+    print("\nAdding polysemy count")
+    df["polysemy_count"] = df["word"].apply(polysemy_count).astype("Int64")
+
+    print("\nAdding concreteness score")
+    df["concreteness_score"] = df["word"].apply(concreteness_score)
+
+    # ---------- MRC features (mapped via lookup dicts) ----------
+    word_lower = df["word"].astype(str).str.lower()
+
+    # Make sure MRC word column is lowercase
+    mrc_words = mrc["Word"].astype(str).str.lower()
+
+    print("\nAdding age of acquisition rating")
+    aoa_lookup = dict(zip(mrc_words, mrc["Age of Acquisition Rating"]))
+    df["aoa_rating"] = word_lower.map(aoa_lookup)
+
+    print("Adding familiarity rating")
+    fam_lookup = dict(zip(mrc_words, mrc["Familiarity"]))
+    df["familiarity_score"] = word_lower.map(fam_lookup)
+
+    print("Adding imageability rating")
+    imag_lookup = dict(zip(mrc_words, mrc["Imageability"]))
+    df["imageability_score"] = word_lower.map(imag_lookup)
+    # ------------------------------------------------------------
+
+    # ---------- Drop rows with missing values in key features ----------
+    cols_to_require = [
+        "length", "log_freq", "syllable_count", "morpheme_count",
+        "phoneme_count", "lemma_level", "polysemy_count",
+        "concreteness_score", "aoa_rating",
+        "familiarity_score", "imageability_score"
+    ]
+
+    print("\nDropping rows with missing values in key features...")
+    before = len(df)
+    df = df.dropna(subset=cols_to_require).reset_index(drop=True)
+    after = len(df)
+    print(f"Removed {before - after} rows with missing feature values.")
+    # -------------------------------------------------------------------
 
     print("\nAll Features Added")
 

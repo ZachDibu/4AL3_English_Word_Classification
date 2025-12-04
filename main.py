@@ -31,6 +31,7 @@ from sklearn.utils.class_weight import compute_class_weight
 # Feature Engineering
 from textstat import textstat #https://pypi.org/project/textstat/
 from morphemes import Morphemes #https://pypi.org/project/morphemes/
+from wordtangible import word_concreteness
 import nltk
 from nltk.corpus import cmudict
 import spacy
@@ -40,7 +41,7 @@ from transformers import BertTokenizer, BertForSequenceClassification, DebertaV2
 from datasets import Dataset  # for handling data easily
 
 
-from dataset_management.dataset_downloader import download_frequencies_dataset, download_CEFR_dataset, inspect_dataset
+from dataset_management.dataset_downloader import download_frequencies_dataset, download_CEFR_dataset, inspect_dataset, download_MRC_dataset
 from dataset_management.preprocessing import preprocess_datasets, bert_prep, deBerta_prep
 from dataset_management.feature_engineering import feature_engineering
 from analysis.report_results import ensure_category_order, show_class_distribution
@@ -104,8 +105,9 @@ def main():
     if not os.path.exists("dataset/preprocessed.csv"):
         freq = download_frequencies_dataset()
         cefr = download_CEFR_dataset()
+        mrc = download_MRC_dataset()
         df = preprocess_datasets(cefr, freq)
-        df = feature_engineering(df)
+        df = feature_engineering(df, mrc)
         inspect_dataset(df)
         df = ensure_category_order(df)
         show_class_distribution(df, "After labelling")
