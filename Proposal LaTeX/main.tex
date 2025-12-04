@@ -224,11 +224,9 @@ See Figure~\ref{fig:experiments} for an example of a figure and its caption.
 
 \section*{Team Contributions}
 
-Write in this section a few sentences describing the contributions of each team member. What did each member work on? Refer to item 7.
-
 \textbf{Zachary DiBussolo:}
 
-Completed Sections 1 (Introduction), 2 (Related Work), 3 (Dataset), 5 (Implementation) of the report. Developed the data handling and preprocessing pipeline, including the \texttt{print\_system\_info()}, \texttt{save\_csv()}, \texttt{download\_frequencies\_dataset()}, \texttt{inspect\_dataset()}, \texttt{preprocess\_dataset()}, and \texttt{feature\_engineering()} functions. Implemented the labeling and splitting modules (\texttt{cefr\_to\_difficulty()}, \texttt{split\_data()}) and designed the core neural model \texttt{SimpleFF}. Wrote the training and evaluation components (\texttt{calculate\_full\_loss()}, \texttt{calculate\_accuracy()}, \texttt{train\_with\_minibatch()}) and integrated them into the main workflow for data loading, model training, and visualization of loss and accuracy trends in a line graph.
+Completed Sections 1 (Introduction), 2 (Related Work), 3 (Dataset), 5 (Implementation) of the report. Developed the data handling and preprocessing pipeline, including the \texttt{print\_system\_info()}, \texttt{save\_csv()}, \texttt{download\_frequencies\_dataset()}, \texttt{inspect\_dataset()}, \texttt{preprocess\_dataset()}, and \texttt{feature\_engineering()} functions. Implemented the labeling and splitting modules (\texttt{cefr\_to\_difficulty()}, \texttt{split\_data()}) and designed the core neural model \texttt{SimpleFF}. Wrote the training and evaluation components (\texttt{calculate\_full\_loss()}, \texttt{calculate\_accuracy()}, \texttt{train\_with\_minibatch()}) and integrated them into the main workflow for data loading, model training, and visualization of loss and accuracy trends in a line graph. Added the \textit{log\_freq} feature for training \textit{feed\_forward\_model} instead of using raw frequency counts. Implemented the baseline models: \textit{majority\_baseline}, \textit{frequency\_baseline}, and \textit{logistic\_regression\_baseline} for comparing future models to. Fine tuned hyperparameters for \textit{feed\_forward\_model} along with adding dropout and batch normalization layers, and switching from ReLU to GeLU functions. Implemented the \textit{bert fine-tuning}, as well as the \textit{DeBerta} models for classifying word difficulty levels. Work was done to tune hyperparameters for base \textit{Bert} model. Cleaned up code by splitting functions into separate python files to improve readability.
 
 \medskip
 \textbf{[Prit Raj]:}
@@ -243,7 +241,7 @@ Completed Sections 6 (Results and Evaluation) and 7 (Feedback and Plans). Extend
 % Bibliography entries for the entire Anthology, followed by custom entries
 %\bibliography{custom,anthology-overleaf-1,anthology-overleaf-2}
 
-\nocite{alfter-volodina-2018-towards,Chen2023,DBLP:journals/corr/abs-2102-08773,Lagutina2023,Peng2023}
+\nocite{alfter-volodina-2018-towards,Chen2023,DBLP:journals/corr/abs-2102-08773,Lagutina2023,Peng2023,Brysbaert2016,Brysbaert2009}
 
 % Custom bibliography entries only
 \bibliography{custom}
