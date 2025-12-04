@@ -94,63 +94,84 @@ To broaden the theoretical foundation, we also draw on psycholinguistic work. \t
 Across these studies, a consistent theme emerges: both surface-level attributes (e.g., length, frequency) and deeper linguistic structures (morphology, phonology, semantics) contribute to lexical difficulty. However, none of the reviewed works combine a large unigram log-frequency resource, morphological and phonological features, and modern transformer-based embeddings for single-word difficulty classification. Our project fills this gap by constructing a unified machine-learning pipeline that integrates feature-engineered models and fine-tuned transformer architectures (BERT and DeBERTa) to predict ESL-oriented word difficulty.
 
 
-\section{Features}
+\section{Dataset}
 
-We use three groups of features in our experiments: base input features derived directly from the CEFR and frequency resources, engineered linguistic features that capture pronunciation and morphological structure, and model-specific input configurations for classical versus transformer-based models. Together, these features are designed to approximate multiple cognitive and linguistic factors that influence how difficult a word is for ESL learners.
+Our dataset is constructed by combining two CEFR-aligned vocabulary resources with a large-scale frequency list. The goal is to build a unified lexical dataset in which each word has (1) a CEFR-based difficulty label, (2) part-of-speech information, and (3) statistical, phonological, and morphological features. All dataset construction steps follow directly from the implementation in our Python pipeline.
 
-\subsection{Base Input Features}
+\subsection{Source Datasets}
 
-The base feature set contains the minimal information needed to map each word to a difficulty label and to provide a strong statistical signal:
-
-\begin{itemize}
-    \item \textbf{Part-of-speech (POS).} Each word is annotated with a POS tag (e.g., noun, verb, adjective). We convert this categorical variable into a one-hot encoded vector using \texttt{pandas.get\_dummies()}, producing binary indicator columns for each POS type. POS is included because words that share the same surface form but belong to different syntactic categories often have different CEFR difficulty levels, and because syntactic function affects how the word is used in context and learned by students.
-    \item \textbf{Log-transformed frequency (\texttt{log\_freq}).} For each word that appears in Norvig's unigram list, we compute a log-transformed frequency feature
-    \[
-        \texttt{log\_freq} = \log_{10}(\text{count}),
-    \]
-    where \texttt{count} is the raw corpus frequency. This transformation reduces the extreme skew present in raw frequency counts and improves numerical stability during optimization. Higher-frequency words are typically more familiar to learners and therefore easier, making log-frequency a strong predictor of difficulty.
-    \item \textbf{Label encoding.} CEFR levels (A1--C2) are first collapsed into three categories: Beginner (A1--A2), Intermediate (B1--B2), and Advanced (C1--C2). For supervised learning, these three difficulty classes are encoded as integer labels 0, 1, and 2 respectively.
-\end{itemize}
-
-These base features provide a compact representation that already captures coarse lexical difficulty patterns via frequency and syntactic function.
-
-\subsection{Engineered Linguistic Features}
-
-To move beyond simple frequency and POS, we introduce several engineered features that model orthographic, phonological, and morphological complexity:
+We use two publicly available CEFR vocabulary lists:
 
 \begin{itemize}
-    \item \textbf{Word length.} The number of characters in the word. This serves as a simple proxy for orthographic complexity: longer words tend to be harder to process and remember, especially for lower-proficiency learners.
-    \item \textbf{Syllable count.} Estimated using \texttt{textstat}, this feature approximates the number of syllables in a word. More syllables generally indicate more complex pronunciation patterns, which can increase perceived difficulty.
-    \item \textbf{Phoneme count.} Computed from the CMU Pronouncing Dictionary (\texttt{cmudict}), this feature records the number of distinct sound units in the canonical pronunciation of a word. Words with more phonemes often involve more complex articulatory sequences.
-    \item \textbf{Morpheme count.} Using the \texttt{morphemes} library, we estimate the number of meaningful subunits (morphemes) in each word. This captures derivational and inflectional structure (e.g., \textit{un-help-ful} has three morphemes) and reflects how many pieces a learner must parse to understand the word.
-    \item \textbf{Lemma-level difference.} For each surface form, we compute the difference between its morpheme count and that of its lemma (base form), using spaCy to obtain lemmas. This \emph{lemma-level difference} indicates how much extra morphological complexity is added beyond the core lemma, for example in derived adjectives or nominalizations.
+    \item \textbf{CEFR-J Vocabulary Profile (v1.5)}: approximately 8,000–9,000 English headwords annotated with CEFR levels (A1–C2) and part-of-speech tags.
+    \item \textbf{Octanove Advanced Vocabulary Profile (C1–C2)}: an extension resource containing additional higher-level lexical items.
 \end{itemize}
 
-Together, these engineered features approximate several dimensions of lexical complexity relevant to ESL vocabulary acquisition: spelling length, pronunciation difficulty, and morphological structure.
-
-\subsection{Motivation for the Feature Set}
-
-The full feature set is designed to capture multiple, complementary aspects of word difficulty:
+To enrich these entries with statistical information, we merge the CEFR word lists with:
 
 \begin{itemize}
-    \item \textbf{Exposure and familiarity.} Log-frequency (\texttt{log\_freq}) represents how often learners encounter a word in typical text, a key driver of ease of learning.
-    \item \textbf{Syntactic usage.} POS one-hot vectors distinguish between different grammatical roles (e.g., \textit{work} as a verb vs.\ noun), which can have different difficulty profiles and often appear at different proficiency levels.
-    \item \textbf{Pronunciation and orthography.} Word length, syllable count, and phoneme count jointly approximate how difficult a word is to pronounce and recognize in written form.
-    \item \textbf{Structural complexity.} Morpheme count and lemma-level difference encode how many meaningful pieces a learner must process and how far a form is from its base lemma, which can make derivational forms harder than their roots.
+    \item \textbf{Norvig's Unigram Frequency List} (333,333 English word types) containing raw corpus frequencies derived from Google N-grams.
 \end{itemize}
 
-Each feature is motivated either by prior work in lexical complexity and psycholinguistics or by intuitive pedagogical considerations about how learners process new vocabulary items.
+This forms the basis for engineering linguistic and statistical features used by our classical machine-learning models.
 
-\subsection{Feature Usage Across Models}
+\subsection{Preprocessing Pipeline}
 
-Different model families use these features in different ways:
+All preprocessing steps strictly follow the code implemented in \texttt{preprocess\_datasets()} and \texttt{feature\_engineering()}:
 
 \begin{itemize}
-    \item \textbf{Classical models and feed-forward neural network.} The majority-class baseline uses only the label distribution. The frequency baseline and logistic regression baseline operate on subsets of the engineered feature space, with the logistic model using log-frequency, POS one-hot vectors, and a selection of linguistic features. Our feed-forward neural network consumes the full engineered feature set: POS one-hots, \texttt{log\_freq}, word length, syllable count, phoneme count, morpheme count, and lemma-level difference. This allows the network to learn non-linear interactions among all feature dimensions.
-    \item \textbf{Transformer models (BERT and DeBERTa).} For BERT and DeBERTa, we do not supply any handcrafted features. Instead, each model takes the raw word string as input, and its tokenizer produces subword IDs and attention masks. The transformers then learn contextualized embeddings directly from the character sequence, implicitly capturing orthographic, phonological, and semantic information. These models therefore serve as a contrast to the engineered-feature approach and as strong upper baselines.
+    \item Words are converted to lowercase.
+    \item Non-alphabetic tokens (items containing digits, punctuation, or symbols) are removed.
+    \item Entries missing CEFR labels or missing frequency values are discarded.
+    \item Duplicate rows across the two CEFR resources are removed.
+    \item Words not found in the Norvig frequency list are excluded to ensure feature completeness.
 \end{itemize}
 
-By varying which features are available to each model, we can quantify the contribution of different information sources (frequency, POS, morphology, phonology, and contextual embeddings) to the overall performance on the word difficulty classification task, and we can perform ablation studies on the engineered features within the feed-forward neural network.
+These steps yield a high-quality lexical dataset where each row is a single English word with consistent lexical metadata.
+
+\subsection{Difficulty Labels}
+
+The original CEFR levels (A1–C2) are mapped into a three-class difficulty scale:
+
+\begin{itemize}
+    \item \textbf{Beginner}: A1, A2
+    \item \textbf{Intermediate}: B1, B2
+    \item \textbf{Advanced}: C1, C2
+\end{itemize}
+
+This mapping is implemented in the preprocessing code and used throughout all experiments. Labels are encoded as integers 0, 1, and 2 for supervised learning.
+
+\subsection{Changes Since the Progress Report}
+
+Compared with the dataset used in the progress report, the final report introduces an important change:  
+\textbf{log-transformed frequency}.
+
+In earlier experiments we used raw unigram counts, which caused instability because frequency values span several orders of magnitude.  
+The final dataset replaces raw counts with:
+
+\[
+\texttt{log\_freq} = \log_{10}(\text{count}),
+\]
+
+as implemented in the updated \texttt{feature\_engineering()} function.  
+This improves numerical stability for the feed-forward model and provides a more meaningful statistical predictor.
+
+No other structural changes were made to the CEFR vocabulary sources, but downstream features (syllables, phonemes, morphemes, lemma differences) were recomputed and cached for stability and reproducibility.
+
+\subsection{Dataset Used for All Models}
+
+The processed dataset is saved locally as:
+
+\begin{center}
+\texttt{dataset/preprocessed.csv}
+\end{center}
+
+and loaded on subsequent runs to ensure consistency across all models.  
+Classical ML models (majority baseline, frequency baseline, logistic regression, feed-forward network) use all engineered numerical features.  
+Transformer models (BERT and DeBERTa), in contrast, rely only on the raw word form, as reflected in the preparation code \texttt{bert\_prep()} and \texttt{deBerta\_prep()}.
+
+This unified dataset enables direct comparison between feature-engineered models and fully learned transformer representations.
+
 
 \section{Features}
 
