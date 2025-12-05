@@ -2,14 +2,26 @@
 
 ## How to Run
 
-1. **Clone or download** this repository to your local machine.
+Install the required dependencies by running the following command in your terminal:
 
-2. **Install the required dependencies** by running the following command in your terminal:
-   ```bash
-   pip install numpy pandas matplotlib seaborn scikit-learn torch psutil textstat morphemes spacy
+    pip install numpy pandas matplotlib seaborn scikit-learn torch psutil textstat morphemes spacy transformers datasets accelerate sentencepiece
 
-3. Run the main script:
+        Additional notes:
+            transformers — required for BERT and DeBERTa models.
+            sentencepiece — required for DeBERTa and some BERT tokenizers.
+            accelerate — improves training stability for transformer models.
+            datasets — used for handling tokenized data during training.
+
+Run the main script:
+
     python main.py
 
-Output and results (such as performance metrics or visualizations) will be displayed or saved automatically to the experiments folder.
 
+Results and outputs
+
+Model checkpoints, learning curves, and confusion matrices
+
+Evaluation metrics and logs are automatically saved to the experiments/ directory.
+
+
+Note: it may take a while to train the BERT and DeBERTa models depending on your device, however once it has been trained once, it does not need to be trained again as it will load the previously trained model
