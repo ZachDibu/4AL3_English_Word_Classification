@@ -26,7 +26,7 @@
 %
 % and set <dim> to something 5cm or larger.
 
-\title{Group 72 Progress Report:\\English Word Difficulty Classification}
+\title{Group 72 Final Report:\\English Word Difficulty Classification}
 
 
 \author{Zachary DiBussolo, Yunkai Li, Prit Raj \\
@@ -618,26 +618,7 @@ Overall, the error analysis shows that:
 
 These observations inform our discussion in the Progress section and help motivate feature ablations, lemma-level stratified splits, and regularization strategies adopted in the final pipeline.
 
-\clearpage
 
-\section{Tables and figures}
-
-% --- keep the template's side-by-side figure*, show curves + confmat (or confmat twice-width if preferred) ---
-\begin{figure*}[t]
-  \includegraphics[width=0.48\linewidth]{experiments/mb_curves.png} \hfill
-  \includegraphics[width=0.48\linewidth]{experiments/mb_cm.png}
-  \caption{Left: learning curves (loss/accuracy) for Feed Forward model. Right: Test set confusion matrix for Feed Forward Model
-  (rows=true labels; columns=predictions). Numbers correspond to the file \texttt{experiments/val\_confusion\_matrix.csv}.}
-  \label{fig:sidebyside}
-\end{figure*}
-
-\begin{figure*}[t]
-  \includegraphics[width=0.48\linewidth]{experiments/BERT_cm.png} \hfill
-  \includegraphics[width=0.48\linewidth]{experiments/DEBERTA_cm.png}
-  \caption{Left: Test set confusion matrix for BERT model. Right: Test set confusion matrix for DeBERTa model
-  (rows=true labels; columns=predictions). Numbers correspond to the file \texttt{experiments/val\_confusion\_matrix.csv}.}
-  \label{fig:sidebyside}
-\end{figure*}
 
 % \section*{Limitations}
 
@@ -665,6 +646,27 @@ Edited and extended the core methodology sections of the report, including Secti
 
 % Custom bibliography entries only
 \bibliography{custom}
+
+\section{Tables and figures}
+\clearpage
+
+
+% --- keep the template's side-by-side figure*, show curves + confmat (or confmat twice-width if preferred) ---
+\begin{figure*}[t]
+  \includegraphics[width=0.48\linewidth]{experiments/mb_curves.png} \hfill
+  \includegraphics[width=0.48\linewidth]{experiments/mb_cm.png}
+  \caption{Left: learning curves (loss/accuracy) for Feed Forward model. Right: Test set confusion matrix for Feed Forward Model
+  (rows=true labels; columns=predictions). Numbers correspond to the file \texttt{experiments/val\_confusion\_matrix.csv}.}
+  \label{fig:sidebyside}
+\end{figure*}
+
+\begin{figure*}[t]
+  \includegraphics[width=0.48\linewidth]{experiments/BERT_cm.png} \hfill
+  \includegraphics[width=0.48\linewidth]{experiments/DEBERTA_cm.png}
+  \caption{Left: Test set confusion matrix for BERT model. Right: Test set confusion matrix for DeBERTa model
+  (rows=true labels; columns=predictions). Numbers correspond to the file \texttt{experiments/val\_confusion\_matrix.csv}.}
+  \label{fig:sidebyside}
+\end{figure*}
 
 % \appendix
 
