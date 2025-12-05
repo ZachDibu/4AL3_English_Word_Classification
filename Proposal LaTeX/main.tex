@@ -158,6 +158,11 @@ The final dataset replaces raw counts with:
 as implemented in the updated \texttt{feature\_engineering()} function.  
 This improves numerical stability for the feed-forward model and provides a more meaningful statistical predictor.
 
+In addition, another data set was merged to add psycholinguistic (how the human mind processes language) features. This was the:
+\begin{itemize}
+    \item \textbf{MRC Psycholinguistic Database} (150 837 English words) containing orthographic, phonological, syntactic, and psycholinguistic properties
+\end{itemize}
+
 No other structural changes were made to the CEFR vocabulary sources, but downstream features (syllables, phonemes, morphemes, lemma differences) were recomputed and cached for stability and reproducibility.
 
 \subsection{Dataset Used for All Models}
@@ -227,8 +232,26 @@ All linguistic features below come directly from \texttt{feature\_engineering()}
     \text{lemma\_level} = \text{morpheme\_count(word)} - \text{morpheme\_count(lemma)}.
     
     This captures how much structural complexity is added beyond the root form (e.g., \textit{nationalization} vs.\ \textit{nation}).
+
+    \item \textbf{Concreteness score:} Calculated with the \texttt{wordtangible} library. This scores how much a word correlates with something that can be perceived by any of our senses. Separates words like "apple" from more abstract concepts like "justice". 
+
+    \item \textbf{Polysemy Count:} Calculated with (\texttt{wordnet} in NLTK). This is the number of senses and meanings associated with a word. This contributes to semantic ambiguity. 
+    
 \end{itemize}
 
+\subsection{Engineered Linguistic Features}
+
+In addition in \texttt{feature\_engineering()} the psycholinguistic features from the MRC Psycolinguistic Database are added. These are :
+
+\begin{itemize}
+    \item \textbf{Familiarity: } A measure of how common, known, and easy to recall a word feels to speakers and readers. More familiar words tend to be easier to understand
+    
+    \item \textbf{Imageability: } A measure of how easily a word is imagined visually. It is similar to concreteness but only relates to the sense of sight. Higher imageabilty words tend to be easier to process and learn. 
+
+    \item \textbf{Age of Acquisition: } A measure of the age at which a word is typically learned by native speakers/readers. Those learned at younger ages tend to be easier to learn. 
+    
+
+\end{itemize}
 These engineered features are concatenated with POS one-hot vectors and \texttt{log\_freq} to form the full numerical feature representation used by logistic regression, frequency baseline networks, and the feed-forward neural network.
 
 \subsection{Feature Usage Across Model Families}
@@ -627,7 +650,7 @@ Completed Sections 1 (Introduction), 2 (Related Work), 3 (Dataset), 5 (Implement
 \medskip
 \textbf{[Prit Raj]:}
 
-Completed Section 4 (Features), further developed data ingestion, data preprocessing, and feature engineering. This includes \texttt{phonemes\_count()}, \texttt{morpheme\_count()}, \texttt{get\_lemma()}, \texttt{lemma\_level()}, \texttt{download\_frequencies\_dataset()}, \texttt{download\_CEFR\_dataset()}, \texttt{preprocess\_datasets()}, \texttt{feature\_engineering()}
+Completed Section 4 (Features), Added to Section 3 (Dataset). Further developed data ingestion, data preprocessing, and feature engineering. Added in MRC Psycholinguistic Database. Ran model training multiple times to add in features which had best results. Added in fuctions including \texttt{phonemes\_count()}, \texttt{morpheme\_count()}, \texttt{get\_lemma()}, \texttt{lemma\_level()}, \texttt{polysemy\_count()}, \texttt{concreteness_score}, \texttt{download\_frequencies\_dataset()}, \texttt{download\_CEFR\_dataset()}, \texttt{preprocess\_datasets()}, \texttt{feature\_engineering()}
 
 \medskip
 \textbf{[Yunkai Li]:}
