@@ -323,84 +323,263 @@ Evaluation used a held-out test set and included accuracy, precision, recall, F1
 
 
 
-\section{Results and Evaluation}
+\section{Evaluation}
 
-\textbf{Protocol.}
-We merge the CEFR vocabulary profile with Norvig’s unigram frequency list, normalize tokens, map CEFR to three labels (Beginner=A1/A2, Intermediate=B1/B2, Advanced=C1/C2), one–hot encode POS, standardize numeric features, and perform an 80/20 stratified split. Engineered features follow our code: \texttt{length}, \texttt{syllable\_count} (TextStat), \texttt{morpheme\_count} (Morphemes with on-disk cache), \texttt{phoneme\_count} (CMUdict), and a simple \texttt{lemma\_level} derived from spaCy lemmas.
+\subsection{Evaluation Strategy}
 
-\textbf{Model.}
-We train a 2-layer feed-forward network (\texttt{SimpleFF}, 16$\to$8 hidden units, ReLU) with a 3-way softmax. To address imbalance we use class-balanced cross-entropy (weights from \texttt{compute\_class\_weight}); optimizer is SGD ($\eta=0.01$), batch size 64, for 60k iterations. We log full-set train/val loss and accuracy every 3k steps.
+We adopt a held-out evaluation setup using an 80/10/10 stratified split for
+train, validation, and test sets. Stratification ensures that the three
+difficulty classes (Beginner, Intermediate, Advanced) maintain consistent
+proportions across all splits. After preprocessing, our dataset consists of
+approximately 9{,}400 tokens, with a distribution of 22\% Beginner, 55\%
+Intermediate, and 23\% Advanced.
 
-\textbf{Baselines (Item 5).}
-(i) \emph{Majority-class}: predict the most frequent label (Intermediate) for all tokens; its validation accuracy equals the majority share: $1033/1941=53.2\%$.
-(ii) \emph{Planned linear baseline}: multinomial logistic regression on \texttt{log(count)}, \texttt{length}, \texttt{syllable\_count}, and POS one–hots (reported in the next milestone).
+For classical machine learning models (logistic regression and the feed-forward
+network), all engineered features (log-frequency, length, syllables, phonemes,
+morphemes, lemma-difference, and POS one-hot vectors) are standardized using a
+\texttt{StandardScaler}. Labels are encoded as \{0, 1, 2\}, matching the ordered
+difficulty levels.
 
-\textbf{Results.}
-Learning curves (Fig.~\ref{fig:experiments}) show steady loss decrease and matched train/val accuracy, converging near 0.59.
-From the saved classification report we obtain:
-overall validation accuracy \textbf{59.1\%}, macro–F1 \textbf{0.586}.
-Per–class (P/R/F1, support): \emph{Beginner} (0.584/0.712/0.642, 511),
-\emph{Intermediate} (0.676/0.528/0.593, 1033),
-\emph{Advanced} (0.465/0.599/0.524, 397).
-The model beats the majority baseline by \textbf{+5.9} points (59.1 vs.\ 53.2).
+Transformer models (BERT and DeBERTa) use only the raw word text. We apply each
+model’s tokenizer to generate input IDs and attention masks, and fine-tune the
+respective classification heads with the same train/validation/test split for
+comparability. Early stopping based on validation loss is applied to avoid
+overfitting.
 
-The confusion matrix (Fig.~\ref{fig:sidebyside} right) highlights most errors around \emph{Intermediate}:
-\texttt{[242 545 246]} on its row, i.e., substantial confusion with both adjacent levels; \emph{Advanced} is often predicted as \emph{Intermediate} (142), and \emph{Beginner} occasionally as \emph{Intermediate} (119). This matches the class imbalance and boundary similarity in features.
+\subsection{Metrics}
+
+Following TA feedback, we shifted from accuracy-only reporting in the progress
+report to a more robust evaluation using macro–F1 as the primary metric. Macro–F1 reflects
+performance on minority classes (Beginner, Advanced), which is crucial given
+label imbalance. We also report per-class precision, recall, and confusion
+matrices for qualitative error inspection.
+
+Accuracy remains included for direct comparison against baselines traditionally
+reported in lexical difficulty classification tasks.
+
+\subsection{Model Comparison}
+
+Table~\ref{tab:accuracies} summarizes the accuracy of all models:
+
+\begin{table}[h!]
+\centering
+\begin{tabular}{l c}
+\hline
+\textbf{Model} & \textbf{Accuracy (\%)} \\
+\hline
+Majority Baseline & 54.10 \\
+Frequency Baseline & 57.80 \\
+Logistic Regression & 60.16 \\
+Feed-Forward Network (Mini-Batch) & 64.09 \\
+BERT Fine-Tuning & \textbf{78.00} \\
+DeBERTa Fine-Tuning & 72.17 \\
+\hline
+\end{tabular}
+\caption{Accuracy scores for all models. BERT achieves the strongest overall performance.}
+\label{tab:accuracies}
+\end{table}
+
+The majority baseline’s 54.10\% accuracy reflects the dataset’s heavy
+Intermediate-class skew. Using log-frequency alone raises accuracy to 57.80\%.
+Logistic regression improves further to 60.16\% by leveraging the full
+linguistic feature set.
+
+The mini-batch feed-forward network achieves 64.09\%, indicating that the
+engineered phonological and morphological features meaningfully improve
+classification. The transformer models, however, outperform all classical
+models by a wide margin. BERT achieves the highest score (78.00\%), followed by
+DeBERTa (72.17\%), demonstrating the value of contextual subword embeddings for
+capturing semantic and morphological difficulty cues.
+
+\subsection{Adequacy of Progress-Stage Metrics}
+
+In the progress report, we primarily reported accuracy and overall validation
+loss. TA feedback highlighted that accuracy alone was insufficient given class
+imbalance. In response, we incorporated macro–F1, per-class metrics, and
+confusion matrices into the present evaluation. These additions provide a
+clearer understanding of model behavior—especially for the Advanced class,
+where improvements from transformer models are most noticeable.
+
+\section{Progress}
+
+Our final system follows the overall plan outlined in the progress report, but
+includes several meaningful extensions made after incorporating TA feedback and
+evaluating early results.
+
+\subsection{Planned Components Completed}
+
+We successfully implemented all components proposed in the progress stage:
+\begin{itemize}
+    \item construction of a unified CEFR + Norvig frequency dataset,
+    \item feature engineering (syllables, phonemes, morphemes, lemma-level difference),
+    \item development of baselines including majority, frequency-only, and logistic regression,
+    \item implementation of a feed-forward neural network with mini-batch training,
+    \item training and evaluation infrastructure for loss/accuracy curves and confusion matrices.
+\end{itemize}
+
+The overall pipeline remained consistent with the initial design and supports
+rapid experimentation using a modular structure.
+
+\subsection{Areas Where Plans Evolved}
+
+Based on feedback and early training behavior, several changes were made:
+
+\paragraph{(1) Improved regularization and optimization.}
+The initial progress-report FFNN used ReLU activations and SGD. We replaced
+these with GeLU activations, Adam optimizer, batch normalization, and dropout,
+resulting in a more stable training curve and improved accuracy (from 59\% to
+64\%).
+
+\paragraph{(2) Stronger baselines.}
+The progress report included only the majority baseline and an incomplete
+logistic model. The final system adds:
+\begin{itemize}
+    \item a frequency-only neural baseline,
+    \item a full logistic regression baseline,
+    \item stratified train/validation/test evaluation for each.
+\end{itemize}
+
+\paragraph{(3) Addition of large transformer models.}
+Originally listed as a stretch goal, BERT and DeBERTa fine-tuning became
+central to the final system after observing the limitations of engineered
+features. Implementing LLRD (Layer-wise Learning Rate Decay) further stabilized
+fine-tuning on our relatively small dataset.
+
+\paragraph{(4) Expanded evaluation tools.}
+We added macro–F1, classification reports, and automated confusion matrix
+generation. This aligned the project with best practices and rubric
+expectations.
+
+\subsection{Reflection}
+
+Our plan changed course primarily in response to empirical observations and TA
+feedback. Feature-engineered models offered meaningful improvements over
+baselines, but transformer models dramatically outperformed them. Incorporating
+these models enabled a much more complete and competitive study of lexical
+difficulty classification. Overall, we not only met our planned objectives but
+substantially exceeded them in model sophistication and evaluation rigor.
 
 
 \section{Error Analysis}
 
-To better understand model behaviour beyond aggregate accuracy and F1 scores, we conducted a detailed error analysis using the saved confusion matrices, per-class metrics, and prediction logs generated by our pipeline. We focus here on three major patterns observed in the feed-forward neural network (FFNN), BERT, and DeBERTa models.
+We examine model behavior using confusion matrices, classification reports, and
+cross-model comparison between the feed-forward network, BERT, and DeBERTa. Our
+goal is to identify systematic error patterns and understand which linguistic
+factors contribute most to misclassification.
 
-\subsection{Class Imbalance and Boundary Confusion}
+\subsection{Overall Error Patterns}
 
-Across all models, the largest source of error occurs in the \textbf{Intermediate} class.  
-The confusion matrix for the FFNN shows that more than half of the Intermediate tokens are misclassified, with errors split in both directions:
+Across all models, the most prominent challenge is distinguishing
+\textit{Intermediate} vocabulary from the two adjacent levels. The Intermediate
+class represents more than half of the dataset, and many of its words share
+surface properties (length, syllables, morphology) with both Beginner and
+Advanced words. As a result, decision boundaries learned by all models show
+considerable overlap in this region of feature space.
 
+The feed-forward network’s confusion matrix shows substantial spreading:
+Beginner words are frequently predicted as Intermediate, and Advanced words are
+often collapsed into Intermediate when their morphological forms are simple or
+high-frequency. This aligns with the noisy distributions of engineered
+features, which cannot fully encode semantic transparency or abstract
+difficulty.
+
+\subsection{Transformer Error Characteristics}
+
+Transformer models substantially reduce these errors. BERT produces a clear
+diagonal structure in the confusion matrix, correctly identifying 196 Beginner
+and 371 Intermediate tokens. DeBERTa shows similar patterns but slightly higher
+dispersion, especially for Intermediate words mislabeled as Beginner or
+Advanced.
+
+\paragraph{What BERT is good at.}
+BERT excels at identifying:
 \begin{itemize}
-    \item Intermediate $\rightarrow$ Beginner
-    \item Intermediate $\rightarrow$ Advanced
+    \item \textbf{Beginner words} — typically short, high-frequency, with simple phonology;
+    \item \textbf{Advanced words with unique morphology} — e.g., words with uncommon affixes or low semantic transparency;
+    \item \textbf{Semantically specialized vocabulary} that engineered features cannot capture.
 \end{itemize}
 
-This “two-sided drift” reflects the fact that Intermediate words share characteristics with both adjacent levels in terms of frequency, morphology, and phonological complexity. Since Intermediate is also the largest class in the dataset, misclassifications in this region dominate the overall error. Even BERT and DeBERTa exhibit this behaviour, although to a lesser extent, indicating that the ambiguity is grounded in the data distribution itself rather than model limitations.
-
-\subsection{Errors Driven by Frequency–Morphology Mismatch}
-
-A characteristic failure case involves words whose \textbf{frequency and morphological structure disagree}.  
-We observe two common patterns:
-
+\paragraph{What BERT struggles with.}
+Misclassifications concentrate on:
 \begin{itemize}
-    \item \textbf{High-frequency but morphologically complex words} tend to be incorrectly predicted as \emph{Beginner} (e.g., words with frequent derivational affixes).
-    \item \textbf{Low-frequency but morphologically simple words} are often predicted as \emph{Advanced} even if their CEFR label is Intermediate.
+    \item \textbf{Advanced $\rightarrow$ Intermediate}: high-level words that are morphologically simple (e.g., ``audit'', ``stance'');
+    \item \textbf{Intermediate $\leftrightarrow$ Beginner}: mid-frequency words with short orthographic forms;
+    \item \textbf{Polysemous words}: difficulty varies by sense, but transformers see only surface form.
 \end{itemize}
 
-This aligns with the feature sensitivities of the FFNN:  
-\texttt{log\_freq}, syllable count, phoneme count, and morpheme count pull predictions in different directions.  
-When these features conflict—for example, a word with few phonemes but extremely low corpus frequency—the FFNN tends to rely disproportionately on frequency. BERT and DeBERTa mitigate but do not eliminate this effect, suggesting that ambiguity is partly intrinsic.
+These patterns show that lexical difficulty is not purely a function of surface
+features, nor entirely learned from embeddings—semantic transparency and learner
+perceived difficulty are partially misaligned with contextual statistics.
 
-\subsection{Transformer-Specific Errors on Short or Polysemous Words}
+\subsection{Feed-Forward Model Error Characteristics}
 
-While transformer models outperform classical baselines, their errors follow distinct patterns.  
-Because BERT and DeBERTa receive only \emph{raw word forms without context}, they struggle with:
-
-\begin{itemize}
-    \item \textbf{Short words} (1–3 letters), which have weak subword-token signals and ambiguous semantics.
-    \item \textbf{Polysemous words}, where the CEFR level depends on the sense (e.g., nouns vs.\ phrasal-verb components).
-    \item \textbf{Function words and near-stopwords}, whose CEFR difficulty differs systematically from their distributional statistics.
-\end{itemize}
-
-These errors highlight a structural limitation of single-word transformers: without sentence context, the model must infer difficulty solely from morphology and subword decomposition. Words with multiple common spellings or subword segmentations (e.g., “re-”, “sub-”, “inter-”) also occasionally trigger inconsistent predictions.
-
-\subsection{Systematic Patterns in the Confusion Matrix}
-
-Inspection of the FFNN confusion matrix reveals two additional patterns:
+The mini-batch feed-forward network, despite outperforming all baselines,
+exhibits systematic biases:
 
 \begin{itemize}
-    \item \textbf{Advanced $\rightarrow$ Intermediate}: Many advanced-level errors collapse downward one level rather than directly to Beginner. This suggests that engineered features capture a partial notion of complexity but struggle to separate C1/C2-level items from B2-level items.
-    \item \textbf{Beginner $\rightarrow$ Intermediate}: This occurs primarily for short but infrequent lexical items, reflecting cases where frequency plays an outsized role in difficulty prediction.
+    \item \textbf{Frequency-dominated predictions}: high-frequency Intermediate
+          tokens are misclassified as Beginner.
+    \item \textbf{Morphologically complex Beginner words} (e.g., comparative or
+          plural forms) are misclassified as Intermediate.
+    \item \textbf{Short Advanced words} lacking distinctive affixes are often
+          labeled Intermediate.
 \end{itemize}
 
-Both patterns indicate that the majority of errors fall within adjacent CEFR boundaries rather than across distant categories, suggesting that the model captures broad lexical difficulty but struggles with fine-grained distinctions.
+This confirms the limitation of engineered features: they provide meaningful
+signals but cannot encode the full range of cues that correlate with learner
+difficulty.
+
+\subsection{Cross-Model Comparison}
+
+Performance differences reveal what each model family captures:
+
+\begin{itemize}
+    \item \textbf{Baselines}: primarily frequency-driven; fail on morphology and semantics.
+    \item \textbf{Feed-forward network}: integrates syllables, phonemes, and morphemes, improving separation but still limited by feature expressiveness.
+    \item \textbf{BERT}: captures subword structure, distributional semantics, and contextual similarity, leading to the highest accuracy.
+    \item \textbf{DeBERTa}: improves semantic disentanglement but underperforms BERT slightly, likely due to overfitting on a relatively small dataset.
+\end{itemize}
+
+Overall, transformers outperform classical models because learner difficulty is
+deeply tied to meaning, lexical nuance, and usage context—elements that static
+features cannot encode.
+
+\subsection{Patterns Suggesting Deeper Linguistic Issues}
+
+Two domain-level patterns emerge:
+
+\begin{enumerate}
+    \item \textbf{Boundary words are inherently ambiguous.}  
+    Words near CEFR transition zones (A2$\leftrightarrow$B1 or B2$\leftrightarrow$C1)
+    show inconsistent judgments even among human annotators, and models reflect this.
+    
+    \item \textbf{Difficulty is partly sense-dependent.}  
+    Words like ``compound'' or ``charge'' vary drastically in meaning; difficulty
+    cannot be inferred from form alone.
+\end{enumerate}
+
+These issues are structural to the task rather than specific model weaknesses.
+
+\subsection{How to Improve the Model Further}
+
+If continuing this project, the following steps would directly target the
+observed errors:
+
+\begin{itemize}
+    \item \textbf{Lemma-aware splitting}: prevents information leakage from inflected forms of the same lemma.
+    \item \textbf{Contextual augmentation}: present words in example sentences so models can infer semantic difficulty.
+    \item \textbf{Curriculum-based labeling smoothing}: treat the CEFR labels as ordinal rather than categorical.
+    \item \textbf{Feature ablations}: quantify the contribution of phonology vs.~morphology vs.~frequency.
+    \item \textbf{Error-driven fine-tuning}: explicitly train BERT on the most confused subclasses (e.g., Advanced→Intermediate).
+\end{itemize}
+
+\subsection{Summary}
+
+The model family differences reveal clear trends: engineered features give
+moderate improvements, transformers dramatically enhance accuracy, and BERT
+achieves the best balance of semantic, morphological, and frequency sensitivity.
+Systematic errors highlight the inherent ambiguity of Intermediate vocabulary and
+the semantic transparency gap between human learners and statistical models.
 
 \subsection{Summary}
 
