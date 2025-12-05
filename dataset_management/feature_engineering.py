@@ -145,9 +145,7 @@ def feature_engineering(df, mrc):
     print("Adding imageability rating")
     imag_lookup = dict(zip(mrc_words, mrc["Imageability"]))
     df["imageability_score"] = word_lower.map(imag_lookup)
-    # ------------------------------------------------------------
 
-    # ---------- Drop rows with missing values in key features ----------
     cols_to_require = [
         "length", "log_freq", "syllable_count", "morpheme_count",
         "phoneme_count", "lemma_level", "polysemy_count",
