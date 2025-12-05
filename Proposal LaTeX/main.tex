@@ -6,6 +6,7 @@
 \usepackage{times}
 \usepackage{latexsym}
 \usepackage{amsmath}
+\usepackage{float}
 
 % For proper rendering and hyphenation of words containing Latin characters (including in bib files)
 \usepackage[T1]{fontenc}
@@ -314,7 +315,7 @@ To complement the feature-based FFNN model, we implemented two transformer-based
 \end{itemize}
 This stabilizes training by preserving general linguistic knowledge while still allowing task-specific adaptation. LLRD is especially beneficial when training on relatively small datasets, preventing catastrophic forgetting and improving convergence stability. 
 
-Building on the success of BERT, we also implemented DeBERTa-v3-base, which introduces disentangled attention and enhanced token representations. DeBERTa was trained using the same fine-tuning configuration, but unlike BERT, it did not use LLRD and instead relied on a standard AdamW optimizer with uniform learning rates across all layers. In our experiments, both transformer models substantially outperformed the FFNN baseline. However, BERT achieved the strongest overall performance, suggesting that the LLRD optimization strategy played a significant role in stabilizing training and improving task-specific accuracy—even when compared to a more advanced architecture.
+Building on the success of BERT, we also implemented DeBERTa-v3-base, which incorporates disentangled attention and enhanced token representations. DeBERTa was trained using the same fine-tuning configuration as BERT, but without LLRD—instead using a standard AdamW optimizer with a uniform learning rate across all layers. In our experiments, both transformer models substantially outperformed the FFNN baseline. As expected, DeBERTa ultimately achieved the strongest performance, indicating that its more advanced architecture provides meaningful modeling advantages that surpass the gains offered by LLRD-optimized BERT. This suggests that architectural improvements can outweigh optimization-based enhancements when tackling word-difficulty prediction.
 
 
 \subsection{Evaluation and Experiment Management} 
@@ -371,8 +372,8 @@ Majority Baseline & 54.10 \\
 Frequency Baseline & 57.80 \\
 Logistic Regression & 60.16 \\
 Feed-Forward Network (Mini-Batch) & 64.09 \\
-BERT Fine-Tuning & \textbf{78.00} \\
-DeBERTa Fine-Tuning & 72.17 \\
+BERT Fine-Tuning & 69.47 \\
+DeBERTa Fine-Tuning &  \textbf{72.50} \\
 \hline
 \end{tabular}
 \caption{Accuracy scores for all models. BERT achieves the strongest overall performance.}
@@ -387,8 +388,8 @@ linguistic feature set.
 The mini-batch feed-forward network achieves 64.09\%, indicating that the
 engineered phonological and morphological features meaningfully improve
 classification. The transformer models, however, outperform all classical
-models by a wide margin. BERT achieves the highest score (78.00\%), followed by
-DeBERTa (72.17\%), demonstrating the value of contextual subword embeddings for
+models by a wide margin. BERT achieves the second highest score (69.47\%), followed by
+DeBERTa (72.50\%) in first, demonstrating the value of contextual subword embeddings for
 capturing semantic and morphological difficulty cues.
 
 \subsection{Adequacy of Progress-Stage Metrics}
@@ -594,24 +595,23 @@ Overall, the error analysis shows that:
 
 These observations inform our discussion in the Progress section and help motivate feature ablations, lemma-level stratified splits, and regularization strategies adopted in the final pipeline.
 
+\clearpage
 
-\subsection{Tables and figures}
-
-See Table~\ref{citation-guide} for an example of a table and its caption.
-See Figure~\ref{fig:experiments} for an example of a figure and its caption.
-
-% --- keep the template's single-column figure, just swap in your curve image ---
-\begin{figure}[t]
-  \includegraphics[width=\columnwidth]{experiments/learning_curves.png}
-  \caption{Training/validation loss and accuracy over iterations (mini-batch MLP, weighted CE). Curves match closely and converge near 0.59 validation accuracy.}
-  \label{fig:experiments}
-\end{figure}
+\section{Tables and figures}
 
 % --- keep the template's side-by-side figure*, show curves + confmat (or confmat twice-width if preferred) ---
 \begin{figure*}[t]
-  \includegraphics[width=0.48\linewidth]{experiments/learning_curves.png} \hfill
-  \includegraphics[width=0.48\linewidth]{experiments/val_confmat.png}
-  \caption{Left: learning curves (loss/accuracy). Right: validation confusion matrix
+  \includegraphics[width=0.48\linewidth]{experiments/mb_curves.png} \hfill
+  \includegraphics[width=0.48\linewidth]{experiments/mb_cm.png}
+  \caption{Left: learning curves (loss/accuracy) for Feed Forward model. Right: Test set confusion matrix for Feed Forward Model
+  (rows=true labels; columns=predictions). Numbers correspond to the file \texttt{experiments/val\_confusion\_matrix.csv}.}
+  \label{fig:sidebyside}
+\end{figure*}
+
+\begin{figure*}[t]
+  \includegraphics[width=0.48\linewidth]{experiments/BERT_cm.png} \hfill
+  \includegraphics[width=0.48\linewidth]{experiments/DEBERTA_cm.png}
+  \caption{Left: Test set confusion matrix for BERT model. Right: Test set confusion matrix for DeBERTa model
   (rows=true labels; columns=predictions). Numbers correspond to the file \texttt{experiments/val\_confusion\_matrix.csv}.}
   \label{fig:sidebyside}
 \end{figure*}
