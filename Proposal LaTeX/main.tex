@@ -5,6 +5,7 @@
 \usepackage[]{acl}
 \usepackage{times}
 \usepackage{latexsym}
+\usepackage{amsmath}
 
 % For proper rendering and hyphenation of words containing Latin characters (including in bib files)
 \usepackage[T1]{fontenc}
@@ -176,18 +177,23 @@ This unified dataset enables direct comparison between feature-engineered models
 \section{Features}
 
 Our project uses two distinct feature pipelines, corresponding to the two major model families in our codebase:  
-(1) classical machine-learning models (majority baseline, frequency baseline, logistic regression, and feed-forward neural network), which rely on explicit numerical features, and  
-(2) transformer models (BERT and DeBERTa), which take only raw text as input.  
+\begin{enumerate}
+    \item classical machine-learning models (majority baseline, frequency baseline, logistic regression, and feed-forward neural network), which rely on explicit numerical features, and
+    \item transformer models (BERT and DeBERTa), which take only raw text as input.
+\end{enumerate}
 Below we describe all features exactly as implemented in our Python code.
 
 \subsection{Base Features Used in Classical Models}
 
-\paragraph{Part-of-speech (POS) one-hot encoding.}
+\subsubsection{Part-of-speech (POS) one-hot encoding.}
+
 POS labels from the CEFR vocabulary profiles are converted into one-hot vectors using \texttt{pandas.get\_dummies()}.  
 Our code shows that POS is included in \texttt{separate\_data()}, and classical models consume the expanded indicator columns.  
 POS is included because the same surface word may belong to different CEFR levels depending on its syntactic category (e.g., noun vs.\ verb forms).
 
-\paragraph{Log-transformed frequency (\texttt{log\_freq}).}
+\subsubsection{Log-transformed frequency (\texttt{log\_freq})}
+
+
 The preprocessing pipeline (\texttt{feature\_engineering()}) retrieves unigram counts from Norvig’s frequency list and applies  
 \[
 \texttt{log\_freq} = \log_{10}(\text{count}),
@@ -196,7 +202,9 @@ replacing raw counts.
 This matches the code’s actual training behaviour: all classical baselines and the feed-forward neural network use \texttt{log\_freq}, while \texttt{X\_no\_count} explicitly removes raw frequency but keeps \texttt{log\_freq}.  
 Log transformation stabilizes variance, prevents extremely high counts from dominating gradients, and improves convergence.
 
-\paragraph{Label encoding.}
+\subsubsection{Label encoding}
+
+
 The CEFR difficulty labels are mapped to three categories (Beginner, Intermediate, Advanced) and encoded numerically as 0, 1, and 2 in \texttt{split\_data()}.  
 All models—including transformers—consume these integer class IDs.
 
@@ -205,23 +213,18 @@ All models—including transformers—consume these integer class IDs.
 All linguistic features below come directly from \texttt{feature\_engineering()} in our code:
 
 \begin{itemize}
-    \item \textbf{Word length}  
-    Computed using Python string length; approximates orthographic complexity.
+    \item \textbf{Word length:} Computed using Python string length; approximates orthographic complexity.
 
-    \item \textbf{Syllable count}  
-    Obtained using the \texttt{textstat} package. This provides a pronunciation-related difficulty estimate because words with more syllables tend to be harder for ESL learners.
+    \item \textbf{Syllable count:} Obtained using the \texttt{textstat} package. This provides a pronunciation-related difficulty estimate because words with more syllables tend to be harder for ESL learners.
 
-    \item \textbf{Phoneme count}  
-    Extracted from the CMU Pronouncing Dictionary (\texttt{cmudict} in NLTK). The model uses the number of phonetic units as a proxy for articulatory difficulty.
+    \item \textbf{Phoneme count:} Extracted from the CMU Pronouncing Dictionary (\texttt{cmudict} in NLTK). The model uses the number of phonetic units as a proxy for articulatory difficulty.
 
-    \item \textbf{Morpheme count}  
-    Calculated with the \texttt{morphemes} library (with caching enabled in our code). This counts meaning-bearing subunits and reflects morphological complexity.
+    \item \textbf{Morpheme count:} Calculated with the \texttt{morphemes} library (with caching enabled in our code). This counts meaning-bearing subunits and reflects morphological complexity.
 
-    \item \textbf{Lemma-level difference}  
-    Using spaCy lemmas, we compute:  
-    \[
-        \text{lemma\_level} = \text{morpheme\_count(word)} - \text{morpheme\_count(lemma)}.
-    \]
+    \item \textbf{Lemma-level difference:} Using spaCy lemmas, we compute:  
+    
+    \text{lemma\_level} = \text{morpheme\_count(word)} - \text{morpheme\_count(lemma)}.
+    
     This captures how much structural complexity is added beyond the root form (e.g., \textit{nationalization} vs.\ \textit{nation}).
 \end{itemize}
 
@@ -229,7 +232,8 @@ These engineered features are concatenated with POS one-hot vectors and \texttt{
 
 \subsection{Feature Usage Across Model Families}
 
-\paragraph{Classical models.}
+\subsubsection{Classical models}
+
 In our code, \texttt{separate\_data()} outputs two matrices:
 \begin{itemize}
     \item \texttt{X}: full feature set (POS one-hot, log\_freq, length, syllables, phonemes, morphemes, lemma\_level)
@@ -237,11 +241,13 @@ In our code, \texttt{separate\_data()} outputs two matrices:
 \end{itemize}
 All classical baselines and the feed-forward neural network use these engineered features, exactly as implemented.
 
-\paragraph{Feed-forward neural network (FFNN).}
+\subsubsection{Feed-forward neural network (FFNN)}
+
 The FFNN (\texttt{feedForwardModel}) consumes the full engineered feature vector.  
 Its training pipeline applies \texttt{StandardScaler} to all numeric features and relies heavily on the engineered linguistic information.
 
-\paragraph{Transformer models (BERT and DeBERTa).}
+\subsubsection{Transformer models (BERT and DeBERTa)}
+
 In contrast, the transformer models do \emph{not} use any of the numerical features above.  
 The code in \texttt{bert\_prep()} and \texttt{deBerta\_prep()} shows that transformers receive:
 \begin{itemize}
@@ -308,7 +314,7 @@ To complement the feature-based FFNN model, we implemented two transformer-based
 \end{itemize}
 This stabilizes training by preserving general linguistic knowledge while still allowing task-specific adaptation. LLRD is especially beneficial when training on relatively small datasets, preventing catastrophic forgetting and improving convergence stability. 
 
-Building on the success of BERT, we further implemented DeBERTa-v3-base, which incorporates disentangled attention mechanisms and improved token embeddings. DeBERTa was trained with the same fine-tuning setup but produced more stable and expressive embeddings for short text inputs. As expected, both transformer models outperformed the FFNN, and DeBERTa provided the strongest overall performance. 
+Building on the success of BERT, we also implemented DeBERTa-v3-base, which introduces disentangled attention and enhanced token representations. DeBERTa was trained using the same fine-tuning configuration, but unlike BERT, it did not use LLRD and instead relied on a standard AdamW optimizer with uniform learning rates across all layers. In our experiments, both transformer models substantially outperformed the FFNN baseline. However, BERT achieved the strongest overall performance, suggesting that the LLRD optimization strategy played a significant role in stabilizing training and improving task-specific accuracy—even when compared to a more advanced architecture.
 
 
 \subsection{Evaluation and Experiment Management} 
