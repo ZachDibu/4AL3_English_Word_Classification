@@ -1,4 +1,49 @@
-# 4AA4_Project
+# 4AL3_Project
+
+Project Summary
+
+Lexical Difficulty Classification for ESL Learners
+
+    This project predicts the difficulty level of English words (Beginner / Intermediate / Advanced) for ESL learners using machine learning and modern NLP models. The goal is to support applications like adaptive language learning and vocabulary assessment tools.
+
+Methods Used
+
+    Baselines: majority class, frequency-based heuristic, logistic regression
+
+    Neural model: feedforward neural network with engineered linguistic features
+
+    Transformers: fine-tuned BERT (with layer-wise learning rate decay) and DeBERTa-v3-base
+
+Dataset
+
+    CEFR-aligned vocabulary from CEFR-J and Octanove (C1–C2) profiles
+
+    Word frequency from Norvig’s unigram corpus
+
+    Engineered features including log-frequency, word length, syllables, phonemes, morphemes, and part-of-speech
+
+Key Results
+
+    Neural models outperform all baselines
+
+    Transformer models achieve the best performance
+
+    DeBERTa-v3-base outperforms BERT, demonstrating the benefit of advanced attention mechanisms
+
+Skills Demonstrated
+
+    NLP data preprocessing and feature engineering
+
+    PyTorch model training and evaluation
+
+    Transformer fine-tuning (BERT & DeBERTa)
+
+    Optimization techniques (AdamW, LLRD)
+
+    Reproducible ML experimentation and analysis
+
+
+
 
 ## How to Run
 
